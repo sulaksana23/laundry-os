@@ -13,27 +13,45 @@
 
 </div>
 
-![Tampilan workspace LaundryOS](./public/readme-preview.svg)
+![Halaman Ringkasan LaundryOS](docs/images/ringkasan.png)
 
-## Daftar isi
+[Tampilan](#tampilan) | [Fitur](#fitur) | [Memulai](#memulai) | [Alur utama](#alur-utama) | [Arsitektur](#arsitektur) | [Aturan domain](#aturan-domain) | [Batas saat ini](#batas-saat-ini)
 
-- [Fitur](#fitur)
-- [Arsitektur](#arsitektur)
-- [Alur utama](#alur-utama)
-- [Teknologi](#teknologi)
-- [Memulai](#memulai)
-- [Perintah umum](#perintah-umum)
-- [Struktur proyek](#struktur-proyek)
-- [Aturan domain](#aturan-domain)
-- [Modul dan rute](#modul-dan-rute)
-- [Pengujian](#pengujian)
-- [Catatan](#catatan)
+Semua gambar di halaman ini diambil dari aplikasi yang berjalan dengan data contoh.
 
----
+## Tampilan
+
+### Pesanan
+
+Cari dan saring pesanan menurut status, jatuh tempo, dan pembayaran. Status cucian, total, dan jumlah yang sudah dibayar langsung terlihat.
+
+![Daftar pesanan](docs/images/pesanan.png)
+
+Dari halaman detail, majukan proses cucian, catat pembayaran, dan lihat riwayat statusnya.
+
+![Detail pesanan dengan riwayat status dan pembayaran](docs/images/detail-pesanan.png)
+
+### Di ponsel
+
+Ringkasan dan detail pesanan bisa dibuka dari ponsel. Pelanggan mengecek status cuciannya sendiri di `/lacak`, tanpa login.
+
+![Ringkasan, detail pesanan, dan halaman lacak di ponsel](docs/images/ponsel.png)
+
+### Persediaan
+
+Bahan yang stoknya di bawah minimum ditandai dan muncul di peringatan halaman Ringkasan.
+
+![Daftar bahan dan mutasi stok](docs/images/persediaan.png)
+
+### Keuangan dan laporan
+
+Catat pengeluaran, tutup kasir setiap hari, lalu bandingkan penerimaan dengan periode sebelumnya.
+
+![Keuangan dan tutup kasir](docs/images/keuangan.png)
+
+![Laporan per rentang tanggal](docs/images/laporan.png)
 
 ## Fitur
-
-![Cakupan fitur](./public/readme-feature-overview.svg)
 
 | Modul | Yang bisa dilakukan |
 | --- | --- |
@@ -50,53 +68,6 @@
 | **Backup** | Ekspor dan pulihkan data operasional cabang dalam JSON (transaksional) |
 | **Lisensi Pro** | Verifikasi kode aktivasi `LOS1.…` dengan tanda tangan Ed25519 |
 | **Lacak publik** | Halaman `/lacak` untuk pelanggan mengecek status tanpa login |
-
-## Arsitektur
-
-![Arsitektur sistem](./docs/flowcharts/arsitektur-sistem.svg)
-
-Modular monolith: satu proses Rust melayani halaman Inertia dan API, dengan PostgreSQL sebagai satu-satunya penyimpanan. Tidak ada layanan terpisah, tidak ada cron, tidak ada gateway pembayaran.
-
-| Lapisan | Tanggung jawab |
-| --- | --- |
-| `src/routes` | Definisi rute web dan API |
-| `src/http/handlers` | Handler per modul: validasi input, cek izin, panggil aksi, kembalikan halaman Inertia |
-| `src/http/middleware` | `HandleInertiaRequests` (props bersama), `ensure_owner` |
-| `src/models` | Model tabel + enum domain (`OrderStatus`, `OrderUnit`, `PaymentMethod`, …) |
-| `src/actions` | Logika lintas modul: audit, persediaan (resep), CSV, impor, rekonsiliasi, backup, lisensi |
-| `resources/js` | Halaman Inertia + komponen UI compact (token TypeUI) |
-| `database/migrations` | Migrasi Rust: 23 tabel `laundry_*` + sessions/cache/jobs |
-
-## Alur utama
-
-### Status pesanan
-
-![Alur status pesanan](./docs/flowcharts/alur-status-pesanan.svg)
-
-Status hanya maju satu tahap. `completed` dan `cancelled` bersifat terminal: tidak bisa dilanjutkan atau dibatalkan lagi. Setiap perubahan tercatat di riwayat status dan audit log.
-
-### Pemakaian bahan otomatis
-
-![Alur resep persediaan](./docs/flowcharts/alur-resep-persediaan.svg)
-
-Resep diatur pemilik per layanan dan tahap. Saat status maju ke tahap yang punya resep, stok dikurangi dan mutasi dicatat dalam satu langkah. Bila salah satu bahan tidak cukup, status tidak berubah.
-
-### Lacak pesanan publik
-
-![Alur lacak publik](./docs/flowcharts/alur-lacak-publik.svg)
-
-Halaman `/lacak` tidak butuh login. Pelanggan memasukkan kode pesanan; yang tampil hanya status, layanan, dan estimasi selesai. Catatan internal tidak pernah ikut ditampilkan.
-
-## Teknologi
-
-| Lapisan | Pilihan |
-| --- | --- |
-| Backend | [`laravel-rust`](https://laravel.com/rust) 0.1.4 (routing, auth sesi, model, migrasi, validasi, Inertia) |
-| Frontend | Inertia + React 19 + TypeScript + Vite |
-| Styling | Tailwind CSS v4, token TypeUI: tema gelap default, aksen lime `#c5f36b`, kontrol 36px, tabel rapat |
-| Database | PostgreSQL 17 (docker compose) |
-| Kriptografi | Ed25519 untuk lisensi, SHA-256 untuk hash berkas impor |
-| Test | `cargo test` untuk aturan domain |
 
 ## Memulai
 
@@ -150,6 +121,53 @@ npm run dev          # server + Vite dev server bersamaan
 | `npx tsc --noEmit` | Cek tipe TypeScript |
 | `npm run build` | Build aset Vite |
 
+## Arsitektur
+
+![Arsitektur sistem](docs/flowcharts/arsitektur-sistem.svg)
+
+Modular monolith: satu proses Rust melayani halaman Inertia dan API, dengan PostgreSQL sebagai satu-satunya penyimpanan. Tidak ada layanan terpisah, tidak ada cron, tidak ada gateway pembayaran.
+
+| Lapisan | Tanggung jawab |
+| --- | --- |
+| `src/routes` | Definisi rute web dan API |
+| `src/http/handlers` | Handler per modul: validasi input, cek izin, panggil aksi, kembalikan halaman Inertia |
+| `src/http/middleware` | `HandleInertiaRequests` (props bersama), `ensure_owner` |
+| `src/models` | Model tabel + enum domain (`OrderStatus`, `OrderUnit`, `PaymentMethod`, …) |
+| `src/actions` | Logika lintas modul: audit, persediaan (resep), CSV, impor, rekonsiliasi, backup, lisensi |
+| `resources/js` | Halaman Inertia + komponen UI compact (token TypeUI) |
+| `database/migrations` | Migrasi Rust: 22 tabel `laundry_*` + sessions/cache/jobs |
+
+## Alur utama
+
+### Status pesanan
+
+![Alur status pesanan](docs/flowcharts/alur-status-pesanan.svg)
+
+Status hanya maju satu tahap. `completed` dan `cancelled` bersifat terminal: tidak bisa dilanjutkan atau dibatalkan lagi. Setiap perubahan tercatat di riwayat status dan audit log.
+
+### Pemakaian bahan otomatis
+
+![Alur resep persediaan](docs/flowcharts/alur-resep-persediaan.svg)
+
+Resep diatur pemilik per layanan dan tahap. Saat status maju ke tahap yang punya resep, stok dikurangi dan mutasi dicatat dalam satu langkah. Bila salah satu bahan tidak cukup, status tidak berubah.
+
+### Lacak pesanan publik
+
+![Alur lacak publik](docs/flowcharts/alur-lacak-publik.svg)
+
+Halaman `/lacak` tidak butuh login. Pelanggan memasukkan kode pesanan; yang tampil hanya status, layanan, dan estimasi selesai.
+
+## Teknologi
+
+| Lapisan | Pilihan |
+| --- | --- |
+| Backend | [`laravel-rust`](https://laravel.com/rust) 0.1.4 (routing, auth sesi, model, migrasi, validasi, Inertia) |
+| Frontend | Inertia + React 19 + TypeScript + Vite |
+| Styling | Tailwind CSS v4, token TypeUI: tema gelap default, aksen lime `#c5f36b`, kontrol 36px, tabel rapat |
+| Database | PostgreSQL 17 (docker compose) |
+| Kriptografi | Ed25519 untuk lisensi, SHA-256 untuk hash berkas impor |
+| Test | `cargo test` untuk aturan domain |
+
 ## Struktur proyek
 
 ```
@@ -167,16 +185,17 @@ laundry/
 │   ├── config/              database, cors, services
 │   └── testing.rs           helper test
 ├── database/
-│   ├── migrations/          migrasi Rust (23 tabel laundry_* + sessions/cache/jobs)
+│   ├── migrations/          migrasi Rust (22 tabel laundry_* + sessions/cache/jobs)
 │   └── seeders/
 ├── resources/
 │   ├── js/                  halaman Inertia, layout, komponen UI, tipe
 │   ├── css/app.css          token TypeUI (dark default, aksen lime)
 │   └── views/app.html       template Inertia
 ├── public/
-│   ├── build/               hasil build Vite
-│   └── *.svg                ilustrasi README
-├── docs/flowcharts/         diagram arsitektur & alur
+│   └── build/               hasil build Vite
+├── docs/
+│   ├── images/              tangkapan layar README
+│   └── flowcharts/          diagram arsitektur & alur
 ├── tests/domain.rs          test aturan domain
 ├── docker-compose.yml       PostgreSQL 17
 └── Cargo.toml
@@ -223,8 +242,14 @@ cargo test --offline --test domain
 
 Menguji aturan domain: transisi status satu tahap, status terminal, perhitungan total dengan pembulatan, batas diskon, status pembayaran, dan label berbahasa Indonesia.
 
-## Catatan
+## Batas saat ini
 
-- Versi Next.js lama sudah dipindahkan ke trash (arsip: `backups/laundry-nextjs-2026-12-20.tar.gz`); riwayatnya tetap ada di commit sebelum `7284642`.
-- Perbedaan yang diketahui dari versi Next.js: laporan memakai zona waktu `Asia/Makassar` tetap (bukan zona per cabang), rekonsiliasi belum menyarankan kandidat pembayaran otomatis di UI, dan notifikasi WhatsApp hanya mencatat riwayat tanpa tautan wa.me yang dibuat server.
-- Lisensi: MIT (lihat berkas lisensi di riwayat repo).
+- **Zona waktu** laporan tetap `Asia/Makassar` (WITA), belum mengikuti zona tiap cabang.
+- **WhatsApp** hanya dicatat riwayatnya; pesannya dikirim sendiri oleh staf.
+- **Transfer dan QRIS** dicatat manual, lalu bisa dicocokkan dengan mutasi bank dari CSV. Tidak ada gateway pembayaran.
+- **Rekonsiliasi** belum menyarankan pasangan pembayaran secara otomatis.
+- **Versi lama** (Next.js) ada di riwayat repo sebelum commit `7284642`.
+
+## Lisensi
+
+MIT, © 2026 Bali Tech Solution.
