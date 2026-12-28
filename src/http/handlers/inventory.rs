@@ -23,6 +23,20 @@ pub struct StoreItem {
     pub unit_price: i64,
 }
 
+/// Stok dan satuan tidak diubah di sini: stok lewat mutasi, satuan terikat riwayatnya.
+#[laravel::input]
+#[validate(authenticated)]
+pub struct UpdateItem {
+    #[validate(required, min_length(2), max_length(120), label = "nama bahan")]
+    pub name: String,
+    #[validate(required, max_length(60), label = "kategori")]
+    pub category: String,
+    #[serde(default)]
+    pub min_quantity: Decimal,
+    #[serde(default)]
+    pub unit_price: i64,
+}
+
 #[laravel::input]
 #[validate(authenticated)]
 pub struct RecordMovement {
@@ -133,6 +147,46 @@ pub async fn record_movement(
     .await?;
 
     inertia::flash("toast", "Mutasi stok tercatat.")?;
+
+    Ok(redirect!(index))
+}
+
+pub async fn update(
+    Authenticated(user): Authenticated<User>,
+    mut item: InventoryItem,
+    Valid(input): Valid<UpdateItem>,
+) -> laravel::Result<Redirect> {
+    if item.branch_id != user.branch_id {
+        laravel::abort!(404);
+    }
+    if input.min_quantity < Decimal::from(0) {
+        laravel::validation::invalid!(min_quantity => "Batas minimum tidak boleh negatif.");
+    }
+    if input.unit_price < 0 {
+        laravel::validation::invalid!(unit_price => "Harga tidak boleh negatif.");
+    }
+
+    let name = input.name.trim().to_owned();
+    let taken = InventoryItem::query()
+        .filter(InventoryItem::branch_id.eq(user.branch_id.clone()))
+        .filter(InventoryItem::name.eq(name.clone()))
+        .filter(InventoryItem::id.ne(item.id))
+        .exists()
+        .await?;
+    if taken {
+        laravel::validation::invalid!(name => "Bahan dengan nama ini sudah ada.");
+    }
+
+    update!(item {
+        name,
+        category: input.category,
+        min_quantity: input.min_quantity,
+        unit_price: input.unit_price,
+        cost_basis_confirmed: input.unit_price > 0,
+    })
+    .await?;
+
+    inertia::flash("toast", "Data bahan diperbarui.")?;
 
     Ok(redirect!(index))
 }

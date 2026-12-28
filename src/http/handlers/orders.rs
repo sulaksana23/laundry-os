@@ -59,6 +59,23 @@ pub struct StoreOrder {
 
 #[laravel::input]
 #[validate(authenticated)]
+pub struct UpdateOrder {
+    #[validate(required, label = "jumlah")]
+    pub quantity: Decimal,
+    #[validate(required, label = "tanggal selesai")]
+    pub due_at: Date,
+    #[serde(default)]
+    pub express_fee: i64,
+    #[serde(default)]
+    pub delivery_fee: i64,
+    #[serde(default)]
+    pub discount_amount: i64,
+    #[validate(max_length(500), label = "catatan internal")]
+    pub internal_note: Option<String>,
+}
+
+#[laravel::input]
+#[validate(authenticated)]
 pub struct RecordPayment {
     #[validate(required, label = "nominal")]
     pub amount: i64,
@@ -495,6 +512,93 @@ async fn customer_for(user: &User, input: &StoreOrder) -> laravel::Result<larave
     })
     .await?
     .id)
+}
+
+/// Betulkan pesanan yang belum selesai. Harga satuannya tetap harga saat cucian diterima.
+pub async fn update(
+    Authenticated(user): Authenticated<User>,
+    mut order: Order,
+    Valid(input): Valid<UpdateOrder>,
+) -> laravel::Result<Redirect> {
+    if order.branch_id != user.branch_id {
+        laravel::abort!(404);
+    }
+    if order.status.is_terminal() {
+        inertia::flash("error", "Pesanan yang sudah selesai atau dibatalkan tidak bisa diubah.")?;
+        return Ok(redirect!(show, order));
+    }
+
+    // Setelah dicuci, bahan sudah dipotong menurut jumlah lama.
+    if input.quantity != order.quantity && order.status != OrderStatus::Received {
+        invalid!(quantity => "Jumlah hanya bisa diubah sebelum cucian diproses.");
+    }
+    if input.quantity <= Decimal::from(0) {
+        invalid!(quantity => "Jumlah harus lebih dari 0.");
+    }
+    if input.quantity != order.quantity
+        && order.unit != OrderUnit::Kg
+        && input.quantity.to_f64().unwrap_or(0.0).fract() != 0.0
+    {
+        invalid!(quantity => "Jumlah pcs atau pasang harus bilangan bulat.");
+    }
+    if input.express_fee < 0 || input.delivery_fee < 0 {
+        invalid!(express_fee => "Biaya tidak boleh negatif.");
+    }
+    if !Order::discount_allowed(
+        input.quantity.clone(),
+        order.unit_price_snapshot,
+        input.express_fee,
+        input.delivery_fee,
+        input.discount_amount,
+    ) {
+        invalid!(discount_amount => "Diskon harus antara 0 dan subtotal ditambah biaya.");
+    }
+
+    let amount = Order::total(
+        input.quantity.clone(),
+        order.unit_price_snapshot,
+        input.express_fee,
+        input.delivery_fee,
+        input.discount_amount,
+    );
+    if amount < order.paid_amount {
+        invalid!(discount_amount => "Total baru lebih kecil dari uang yang sudah dibayar.");
+    }
+
+    let before = json!({ "amount": order.amount, "quantity": order.quantity, "due_at": order.due_at });
+    let weight_kg = if order.unit == OrderUnit::Kg {
+        input.quantity.clone()
+    } else {
+        Decimal::from(0)
+    };
+    update!(order {
+        quantity: input.quantity,
+        weight_kg,
+        due_at: input.due_at,
+        express_fee: input.express_fee,
+        delivery_fee: input.delivery_fee,
+        discount_amount: input.discount_amount,
+        internal_note: input.internal_note.unwrap_or_default(),
+        amount,
+    })
+    .await?;
+
+    audit::record(
+        &user.branch_id,
+        &user.id,
+        "order.updated",
+        "order",
+        &order.id,
+        json!({
+            "from": before,
+            "to": { "amount": order.amount, "quantity": order.quantity, "due_at": order.due_at },
+        }),
+    )
+    .await?;
+
+    inertia::flash("toast", "Pesanan diperbarui.")?;
+
+    Ok(redirect!(show, order))
 }
 
 pub async fn advance(

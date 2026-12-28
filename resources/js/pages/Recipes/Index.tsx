@@ -1,4 +1,4 @@
-import { Form } from '@inertiajs/react';
+import { Form, router } from '@inertiajs/react';
 
 import { Button, Card, CardHeader, EmptyState, Field, formatQty, inputClass } from '@/components/ui';
 import AppLayout from '@/layouts/AppLayout';
@@ -49,6 +49,7 @@ export default function RecipesIndex({ recipes, services, items }: Props) {
                                         <th className="px-4 py-2.5 font-medium">Bahan</th>
                                         <th className="px-4 py-2.5 font-medium">Tahap</th>
                                         <th className="px-4 py-2.5 text-right font-medium">Per satuan</th>
+                                        <th className="px-4 py-2.5 text-right font-medium">Aksi</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -61,6 +62,24 @@ export default function RecipesIndex({ recipes, services, items }: Props) {
                                             </td>
                                             <td className="px-4 py-2.5 text-right tabular-nums">
                                                 {formatQty(recipe.quantity_per_service_unit)}
+                                            </td>
+                                            <td className="px-4 py-2.5 text-right">
+                                                <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                        window.confirm(
+                                                            `Hapus resep ${itemName(recipe.item_id)} untuk ${serviceName(recipe.service_id)}?`,
+                                                        ) &&
+                                                        router.post(
+                                                            `/recipes/${recipe.id}/delete`,
+                                                            {},
+                                                            { preserveScroll: true },
+                                                        )
+                                                    }
+                                                    className="font-medium text-danger hover:underline"
+                                                >
+                                                    Hapus
+                                                </button>
                                             </td>
                                         </tr>
                                     ))}

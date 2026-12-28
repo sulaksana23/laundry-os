@@ -1,4 +1,4 @@
-import { Form } from '@inertiajs/react';
+import { Form, router } from '@inertiajs/react';
 import { useState } from 'react';
 
 import {
@@ -24,9 +24,10 @@ type Props = {
     cash_in: number;
     cash_out: number;
     today: string;
+    is_owner: boolean;
 };
 
-export default function FinanceIndex({ expenses, closings, expected_cash, cash_in, cash_out, today }: Props) {
+export default function FinanceIndex({ expenses, closings, expected_cash, cash_in, cash_out, today, is_owner }: Props) {
     const [counted, setCounted] = useState('');
     const difference = Number(counted) - expected_cash;
     return (
@@ -51,6 +52,7 @@ export default function FinanceIndex({ expenses, closings, expected_cash, cash_i
                                         <th className="px-4 py-2.5 text-right font-medium">Nominal</th>
                                         <th className="px-4 py-2.5 font-medium">Metode</th>
                                         <th className="px-4 py-2.5 font-medium">Tanggal</th>
+                                        {is_owner && <th className="px-4 py-2.5 text-right font-medium">Aksi</th>}
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -65,6 +67,27 @@ export default function FinanceIndex({ expenses, closings, expected_cash, cash_i
                                             <td className="px-4 py-2.5 text-muted">
                                                 {formatDate(expense.incurred_at)}
                                             </td>
+                                            {is_owner && (
+                                                <td className="px-4 py-2.5 text-right">
+                                                    <button
+                                                        type="button"
+                                                        aria-label={`Hapus ${expense.description}`}
+                                                        onClick={() =>
+                                                            window.confirm(
+                                                                `Hapus pengeluaran ${expense.description} ${formatRupiah(expense.amount)}?`,
+                                                            ) &&
+                                                            router.post(
+                                                                `/finance/expenses/${expense.id}/delete`,
+                                                                {},
+                                                                { preserveScroll: true },
+                                                            )
+                                                        }
+                                                        className="font-medium text-danger hover:underline"
+                                                    >
+                                                        Hapus
+                                                    </button>
+                                                </td>
+                                            )}
                                         </tr>
                                     ))}
                                 </tbody>

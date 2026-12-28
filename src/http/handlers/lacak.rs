@@ -1,4 +1,5 @@
 use laravel::inertia::{self, Page, props};
+use laravel::prelude::*;
 use laravel::rate_limit::{self, Limit};
 use laravel::validation::{ValidRequest, invalid};
 use serde_json::{Value, json};
@@ -12,20 +13,44 @@ pub struct TrackForm {
     pub order_id: String,
 }
 
-pub async fn show() -> Page {
-    inertia::render("Lacak", props! { order => None::<Value> })
+#[laravel::query]
+pub struct TrackQuery {
+    /// Nomor dari tautan di pesan WhatsApp.
+    pub nomor: Option<String>,
+}
+
+pub async fn show(Query(query): Query<TrackQuery>, request: Request) -> laravel::Result<Page> {
+    let Some(searched) = query.nomor.filter(|nomor| !nomor.trim().is_empty()) else {
+        return Ok(inertia::render("Lacak", props! { order => None::<Value> }));
+    };
+    if !allowed(&request.ip().to_string()).await? {
+        laravel::abort!(429, "Terlalu banyak pencarian. Coba lagi dalam satu menit.");
+    }
+
+    result(searched).await
 }
 
 pub async fn track(form: ValidRequest<TrackForm>) -> laravel::Result<Page> {
-    let key = format!("lacak:{}", form.request().ip());
-    let limit = || Limit::per_minute(20);
-
-    if rate_limit::check(&key, limit()).await?.is_err() {
+    if !allowed(&form.request().ip().to_string()).await? {
         invalid!(order_id => "Terlalu banyak pencarian. Coba lagi dalam satu menit.");
     }
-    rate_limit::hit(&key, limit()).await?;
 
-    let searched = form.order_id.trim().to_owned();
+    result(form.order_id.clone()).await
+}
+
+/// Catat satu pencarian; `false` bila alamat ini sudah melewati batas per menit.
+async fn allowed(ip: &str) -> laravel::Result<bool> {
+    let key = format!("lacak:{ip}");
+    let limit = || Limit::per_minute(20);
+    if rate_limit::check(&key, limit()).await?.is_err() {
+        return Ok(false);
+    }
+    rate_limit::hit(&key, limit()).await?;
+    Ok(true)
+}
+
+async fn result(searched: String) -> laravel::Result<Page> {
+    let searched: String = searched.trim().chars().take(80).collect();
     let order = Order::query()
         .filter(Order::id.eq(searched.clone()))
         .first()

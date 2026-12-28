@@ -1,4 +1,4 @@
-import { Form, Link } from '@inertiajs/react';
+import { Form, Link, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 
 import {
@@ -37,6 +37,7 @@ function Line({ label, value, strong }: { label: string; value: string; strong?:
 }
 
 export default function OrderNew({ customers, services, today }: Props) {
+    const chosen = new URLSearchParams(usePage().url.split('?')[1]).get('pelanggan') ?? '';
     const [isNew, setIsNew] = useState(customers.length === 0);
     const [serviceId, setServiceId] = useState('');
     const [quantity, setQuantity] = useState('');
@@ -124,7 +125,13 @@ export default function OrderNew({ customers, services, today }: Props) {
                                         </div>
                                     ) : (
                                         <Field label="Pilih pelanggan" name="customer_id" error={errors.customer_id}>
-                                            <select id="customer_id" name="customer_id" required className={inputClass}>
+                                            <select
+                                                id="customer_id"
+                                                name="customer_id"
+                                                defaultValue={chosen}
+                                                required
+                                                className={inputClass}
+                                            >
                                                 <option value="">Pilih pelanggan</option>
                                                 {customers.map((customer) => (
                                                     <option key={customer.id} value={customer.id}>

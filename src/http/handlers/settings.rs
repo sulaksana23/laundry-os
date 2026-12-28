@@ -62,6 +62,13 @@ pub struct UpdateStaff {
 
 #[laravel::input]
 #[validate(authenticated)]
+pub struct ResetStaffPassword {
+    #[validate(required, password, label = "kata sandi baru")]
+    pub password: Password,
+}
+
+#[laravel::input]
+#[validate(authenticated)]
 pub struct SwitchBranch {
     #[validate(required, label = "cabang")]
     pub branch_id: String,
@@ -306,6 +313,40 @@ pub async fn store_staff(
     .await?;
 
     inertia::flash("toast", "Staf berhasil ditambahkan.")?;
+
+    Ok(redirect!(index))
+}
+
+/// Kata sandi baru untuk staf yang lupa. Akun pemilik hanya bisa diganti oleh orangnya sendiri.
+pub async fn reset_staff_password(
+    Authenticated(user): Authenticated<User>,
+    mut staff: User,
+    Valid(input): Valid<ResetStaffPassword>,
+) -> laravel::Result<Redirect> {
+    if !user.is_owner() {
+        laravel::abort!(403, "Hanya pemilik yang dapat mengubah staf.");
+    }
+    if staff.branch_id != user.branch_id || staff.is_owner() {
+        laravel::abort!(404);
+    }
+
+    update!(staff {
+        password: input.password,
+        remember_token: None::<laravel::auth::RememberToken>,
+    })
+    .await?;
+
+    crate::actions::audit::record(
+        &user.branch_id,
+        &user.id,
+        "staff.password_reset",
+        "user",
+        &staff.id,
+        serde_json::json!({}),
+    )
+    .await?;
+
+    inertia::flash("toast", format!("Kata sandi {} diganti.", staff.full_name))?;
 
     Ok(redirect!(index))
 }

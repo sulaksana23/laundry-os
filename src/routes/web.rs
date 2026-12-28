@@ -41,6 +41,7 @@ pub fn routes(route: &mut Router) {
         route.get("/orders/board", orders::board);
         route.post("/orders", orders::store);
         route.get("/orders/{order}", orders::show);
+        route.post("/orders/{order}", orders::update);
         route.get("/orders/{order}/print", orders::print);
         route.post("/orders/{order}/status", orders::advance);
         route.post("/orders/{order}/payments", orders::record_payment);
@@ -50,6 +51,7 @@ pub fn routes(route: &mut Router) {
         route.get("/customers", customers::index);
         route.post("/customers", customers::store);
         route.get("/customers/{customer}", customers::show);
+        route.post("/customers/{customer}", customers::update);
 
         route.get("/services", services::index);
         route.post("/services", services::store);
@@ -57,6 +59,7 @@ pub fn routes(route: &mut Router) {
 
         route.get("/inventory", inventory::index);
         route.post("/inventory", inventory::store);
+        route.post("/inventory/{inventory_item}", inventory::update);
         route.post("/inventory/{inventory_item}/movements", inventory::record_movement);
 
         route.get("/finance", finance::index);
@@ -65,6 +68,7 @@ pub fn routes(route: &mut Router) {
         route.post("/finance/reconciliation/{reconciliation_row}/match", reconciliation::match_row);
         route.post("/finance/reconciliation/{reconciliation_row}/ignore", reconciliation::ignore_row);
         route.post("/finance/expenses", finance::store_expense);
+        route.post("/finance/expenses/{expense}/delete", finance::delete_expense);
         route.post("/finance/cash-closing", finance::close_cash);
 
         route.get("/reports", reports::index);
@@ -79,6 +83,7 @@ pub fn routes(route: &mut Router) {
 
         route.get("/recipes", recipes::index);
         route.post("/recipes", recipes::store);
+        route.post("/recipes/{service_inventory_recipe}/delete", recipes::delete);
 
         route.get("/audit", audit::index);
 
@@ -93,6 +98,7 @@ pub fn routes(route: &mut Router) {
         route.post("/settings/profile", settings::update_profile);
         route.post("/settings/staff", settings::store_staff);
         route.post("/settings/staff/{user}", settings::update_staff);
+        route.post("/settings/staff/{user}/password", settings::reset_staff_password);
         route.post("/settings/branch", settings::switch_branch);
         route.post("/settings/branches", settings::store_branch);
         route.post("/settings/password", settings::update_password);

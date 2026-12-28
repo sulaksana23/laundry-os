@@ -30,6 +30,7 @@ const movementLabels: Record<string, string> = {
 export default function InventoryIndex({ items, movements }: Props) {
     const [itemId, setItemId] = useState(items[0]?.id ?? '');
     const [type, setType] = useState('purchase');
+    const [editing, setEditing] = useState<InventoryItem | null>(null);
     const selected = items.find((item) => item.id === itemId) ?? items[0];
 
     return (
@@ -49,6 +50,7 @@ export default function InventoryIndex({ items, movements }: Props) {
                                         <th className="px-4 py-2.5 text-right font-medium">Stok</th>
                                         <th className="px-4 py-2.5 text-right font-medium">Minimum</th>
                                         <th className="px-4 py-2.5 text-right font-medium">Harga satuan</th>
+                                        <th className="px-4 py-2.5 text-right font-medium">Aksi</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -69,6 +71,16 @@ export default function InventoryIndex({ items, movements }: Props) {
                                                 <td className="px-4 py-2.5 text-right tabular-nums">
                                                     {formatRupiah(item.unit_price)}
                                                 </td>
+                                                <td className="px-4 py-2.5 text-right">
+                                                    <button
+                                                        type="button"
+                                                        aria-label={`Ubah ${item.name}`}
+                                                        onClick={() => setEditing(item)}
+                                                        className="font-medium text-accent hover:underline"
+                                                    >
+                                                        Ubah
+                                                    </button>
+                                                </td>
                                             </tr>
                                         );
                                     })}
@@ -79,6 +91,87 @@ export default function InventoryIndex({ items, movements }: Props) {
                 </Card>
 
                 <div className="flex min-w-0 flex-col gap-4">
+                    {editing && (
+                        <Card>
+                            <CardHeader title="Ubah Bahan" description="Jumlah stok diubah lewat Catat Stok" />
+                            <Form
+                                key={editing.id}
+                                action={`/inventory/${editing.id}`}
+                                method="post"
+                                options={{ preserveScroll: true }}
+                                onSuccess={() => setEditing(null)}
+                                className="flex flex-col gap-3.5 p-4"
+                            >
+                                {({ errors, processing }) => (
+                                    <>
+                                        <Field label="Nama bahan" name="edit_name" error={errors.name}>
+                                            <input
+                                                id="edit_name"
+                                                name="name"
+                                                autoFocus
+                                                required
+                                                minLength={2}
+                                                maxLength={120}
+                                                defaultValue={editing.name}
+                                                className={inputClass}
+                                            />
+                                        </Field>
+                                        <Field label="Kategori" name="edit_category" error={errors.category}>
+                                            <input
+                                                id="edit_category"
+                                                name="category"
+                                                required
+                                                maxLength={60}
+                                                defaultValue={editing.category}
+                                                className={inputClass}
+                                            />
+                                        </Field>
+                                        <div className="grid grid-cols-2 gap-3">
+                                            <Field
+                                                label={`Minimum (${editing.unit})`}
+                                                name="edit_min"
+                                                error={errors.min_quantity}
+                                            >
+                                                <input
+                                                    id="edit_min"
+                                                    name="min_quantity"
+                                                    type="number"
+                                                    step="0.001"
+                                                    min="0"
+                                                    required
+                                                    defaultValue={Number(editing.min_quantity)}
+                                                    className={inputClass}
+                                                />
+                                            </Field>
+                                            <Field
+                                                label="Harga satuan (Rp)"
+                                                name="edit_price"
+                                                error={errors.unit_price}
+                                            >
+                                                <input
+                                                    id="edit_price"
+                                                    name="unit_price"
+                                                    type="number"
+                                                    min="0"
+                                                    required
+                                                    defaultValue={editing.unit_price}
+                                                    className={inputClass}
+                                                />
+                                            </Field>
+                                        </div>
+                                        <div className="flex gap-2">
+                                            <Button type="submit" loading={processing} className="flex-1">
+                                                Simpan
+                                            </Button>
+                                            <Button type="button" variant="secondary" onClick={() => setEditing(null)}>
+                                                Batal
+                                            </Button>
+                                        </div>
+                                    </>
+                                )}
+                            </Form>
+                        </Card>
+                    )}
                     {selected && (
                         <Card>
                             <CardHeader

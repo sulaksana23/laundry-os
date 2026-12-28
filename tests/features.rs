@@ -1,5 +1,5 @@
 use app::models::{
-    AuditEvent, Branch, Customer, InventoryItem, Order, OrderNotification, OrderStatus, Payment, ReconciliationRow, Service, ServiceInventoryRecipe, ServiceUnit, User, UserRole,
+    AuditEvent, Branch, Customer, Expense, InventoryItem, Order, OrderNotification, OrderStatus, Payment, ReconciliationRow, Service, ServiceInventoryRecipe, ServiceUnit, User, UserRole,
 };
 use laravel::model::{create, update};
 use laravel::testing::TestResponse;
@@ -476,5 +476,154 @@ async fn pieces_are_whole_and_stock_names_are_unique(app: Application) -> larave
         app.post("/recipes").acting_as(&shop.owner).json(recipe.clone()).await;
     }
     assert_eq!(ServiceInventoryRecipe::query().count().await?, 1);
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_order_is_corrected_without_losing_its_price(app: Application) -> laravel::Result<()> {
+    let shop = Shop::open("ubah").await?;
+    let other = Shop::open("lain").await?;
+    let order = shop.order(&app, json!({ "paid_now": 15_000 })).await?;
+    let mut service = shop.service.clone();
+    update!(service { price_per_unit: 99_000 }).await?;
+
+    let edit = async |who: &User, quantity: &str, discount: i64| {
+        app.post(format!("/orders/{}", order.id))
+            .acting_as(who)
+            .json(json!({
+                "quantity": quantity, "due_at": "2030-02-03", "express_fee": 5_000,
+                "delivery_fee": 0, "discount_amount": discount, "internal_note": "noda",
+            }))
+            .await;
+        Order::query()
+            .filter(Order::id.eq(order.id.clone()))
+            .first_or_fail()
+            .await
+    };
+
+    assert_eq!(edit(&other.owner, "3", 0).await?.amount, 25_000);
+    let changed = edit(&shop.owner, "3", 0).await?;
+    assert_eq!((changed.amount, changed.internal_note.as_str()), (35_000, "noda"));
+    // Total tidak boleh turun di bawah uang yang sudah diterima.
+    assert_eq!(edit(&shop.owner, "3", 30_000).await?.amount, 35_000);
+
+    app.post(format!("/orders/{}/status", order.id))
+        .acting_as(&shop.owner)
+        .await
+        .assert_redirect();
+    assert_eq!(edit(&shop.owner, "1.5", 0).await?.amount, 35_000);
+    assert_eq!(edit(&shop.owner, "3", 1_000).await?.amount, 34_000);
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_customer_and_an_item_are_corrected_in_their_own_branch(app: Application) -> laravel::Result<()> {
+    let shop = Shop::open("satu").await?;
+    let other = Shop::open("dua").await?;
+    let taken = create!(Customer {
+        id: laravel::str::uuid(),
+        branch_id: "satu".to_owned(),
+        name: "Budi".to_owned(),
+        phone: "081200000002".to_owned(),
+    })
+    .await?;
+    let rename = async |who: &User, phone: &str| {
+        app.post(format!("/customers/{}", shop.customer.id))
+            .acting_as(who)
+            .json(json!({ "name": "Nama Baru", "phone": phone }))
+            .await;
+        Customer::query()
+            .filter(Customer::id.eq(shop.customer.id))
+            .first_or_fail()
+            .await
+    };
+    assert_eq!(rename(&other.owner, "081200000009").await?.phone, "081200000001");
+    assert_eq!(rename(&shop.owner, &taken.phone).await?.phone, "081200000001");
+    assert_eq!(rename(&shop.owner, "081200000009").await?.name, "Nama Baru");
+
+    app.post("/inventory")
+        .acting_as(&shop.owner)
+        .json(json!({ "name": "Pewangi", "category": "Bahan", "unit": "liter", "quantity": "4.5" }))
+        .await;
+    let item = InventoryItem::query().first_or_fail().await?;
+    app.post(format!("/inventory/{}", item.id))
+        .acting_as(&shop.owner)
+        .json(json!({ "name": "Pewangi", "category": "Cuci", "min_quantity": "1.5", "unit_price": 20_000 }))
+        .await
+        .assert_redirect();
+    let item = InventoryItem::query().first_or_fail().await?;
+    assert_eq!(item.quantity, "4.5".parse().unwrap());
+    assert_eq!((item.min_quantity, item.unit_price), ("1.5".parse().unwrap(), 20_000));
+    Ok(())
+}
+
+#[laravel::test]
+async fn only_the_owner_deletes_and_the_audit_log_remembers(app: Application) -> laravel::Result<()> {
+    let shop = Shop::open("hapus").await?;
+    let cashier = staff("hapus", "kasir", UserRole::Cashier).await?;
+    app.post("/finance/expenses")
+        .acting_as(&shop.owner)
+        .json(json!({ "description": "Gas", "category": "Operasional", "amount": 1000, "method": "cash", "incurred_at": "2026-12-20" }))
+        .await
+        .assert_redirect();
+    let url = format!("/finance/expenses/{}/delete", Expense::query().first_or_fail().await?.id);
+    app.post(&url).acting_as(&cashier).await;
+    assert_eq!(Expense::query().count().await?, 1);
+    app.post(&url).acting_as(&shop.owner).await.assert_redirect();
+    assert_eq!(Expense::query().count().await?, 0);
+    let event = AuditEvent::query().first_or_fail().await?;
+    assert_eq!(event.action, "expense.deleted");
+
+    app.post("/inventory")
+        .acting_as(&shop.owner)
+        .json(json!({ "name": "Hanger", "category": "Bahan", "unit": "pcs" }))
+        .await;
+    let item = InventoryItem::query().first_or_fail().await?;
+    app.post("/recipes")
+        .acting_as(&shop.owner)
+        .json(json!({
+            "service_id": shop.service.id, "item_id": item.id,
+            "consume_at_status": "washing", "quantity_per_service_unit": "1",
+        }))
+        .await;
+    let recipe = ServiceInventoryRecipe::query().first_or_fail().await?;
+    app.post(format!("/recipes/{}/delete", recipe.id))
+        .acting_as(&shop.owner)
+        .await
+        .assert_redirect();
+    assert_eq!(ServiceInventoryRecipe::query().count().await?, 0);
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_owner_resets_a_staff_password_but_not_another_owner(app: Application) -> laravel::Result<()> {
+    let shop = Shop::open("sandi").await?;
+    let cashier = staff("sandi", "kasir", UserRole::Cashier).await?;
+    let partner = staff("sandi", "rekan", UserRole::Owner).await?;
+    let reset = async |who: &User, target: &User| {
+        app.post(format!("/settings/staff/{}/password", target.id))
+            .acting_as(who)
+            .json(json!({ "password": "Sandi-Baru-77" }))
+            .await
+    };
+    reset(&cashier, &shop.owner).await;
+    reset(&shop.owner, &partner).await.assert_not_found();
+    reset(&shop.owner, &cashier).await.assert_redirect();
+    app.post("/login")
+        .json(json!({ "email": cashier.email, "password": "Sandi-Baru-77" }))
+        .await
+        .assert_redirect_to("/");
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_tracking_link_opens_the_order(app: Application) -> laravel::Result<()> {
+    let shop = Shop::open("tautan").await?;
+    let order = shop.order(&app, json!({ "internal_note": "RAHASIA" })).await?;
+    let page = app.get(format!("/lacak?nomor={}", order.id)).await;
+    let page = page.assert_inertia();
+    let shown = page.prop("order").unwrap();
+    assert_eq!(shown["id"], order.id.as_str());
+    assert!(!shown.to_string().contains("RAHASIA"));
     Ok(())
 }

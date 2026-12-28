@@ -94,7 +94,7 @@ export default function OrderShow(props: Props) {
             ...(open || order.status === 'completed'
                 ? [remaining > 0 ? `Sisa pembayaran: ${formatRupiah(remaining)}` : 'Pembayaran: lunas']
                 : []),
-            `Cek status: ${window.location.origin}/lacak`,
+            `Cek status: ${window.location.origin}/lacak?nomor=${encodeURIComponent(order.id)}`,
         ].join('\n');
 
         window.open(
@@ -255,6 +255,92 @@ export default function OrderShow(props: Props) {
                                     </p>
                                 )}
                             </div>
+                            <Fold title="Ubah Pesanan">
+                                <Form
+                                    key={`${order.amount}-${order.due_at}-${order.internal_note}`}
+                                    action={`/orders/${order.id}`}
+                                    method="post"
+                                    options={{ preserveScroll: true }}
+                                    className="flex flex-col gap-3"
+                                >
+                                    {({ errors, processing }) => (
+                                        <>
+                                            <div className="grid grid-cols-2 gap-3">
+                                                <Field
+                                                    label={`Jumlah (${order.unit})`}
+                                                    name="quantity"
+                                                    error={errors.quantity}
+                                                    hint={
+                                                        order.status === 'received'
+                                                            ? undefined
+                                                            : 'Terkunci setelah cucian diproses.'
+                                                    }
+                                                >
+                                                    <input
+                                                        id="quantity"
+                                                        name="quantity"
+                                                        type="number"
+                                                        step={order.unit === 'kg' ? '0.001' : '1'}
+                                                        min={order.unit === 'kg' ? '0.001' : '1'}
+                                                        required
+                                                        readOnly={order.status !== 'received'}
+                                                        defaultValue={Number(order.quantity)}
+                                                        className={cn(inputClass, 'read-only:bg-surface-hover')}
+                                                    />
+                                                </Field>
+                                                <Field label="Tanggal selesai" name="due_at" error={errors.due_at}>
+                                                    <input
+                                                        id="due_at"
+                                                        name="due_at"
+                                                        type="date"
+                                                        required
+                                                        defaultValue={order.due_at}
+                                                        className={inputClass}
+                                                    />
+                                                </Field>
+                                            </div>
+                                            <div className="grid grid-cols-3 gap-3">
+                                                {(
+                                                    [
+                                                        ['express_fee', 'Express'],
+                                                        ['delivery_fee', 'Antar'],
+                                                        ['discount_amount', 'Diskon'],
+                                                    ] as const
+                                                ).map(([name, label]) => (
+                                                    <Field key={name} label={label} name={name} error={errors[name]}>
+                                                        <input
+                                                            id={name}
+                                                            name={name}
+                                                            type="number"
+                                                            min="0"
+                                                            required
+                                                            defaultValue={order[name]}
+                                                            className={inputClass}
+                                                        />
+                                                    </Field>
+                                                ))}
+                                            </div>
+                                            <Field
+                                                label="Catatan internal"
+                                                name="internal_note"
+                                                error={errors.internal_note}
+                                            >
+                                                <textarea
+                                                    id="internal_note"
+                                                    name="internal_note"
+                                                    rows={2}
+                                                    maxLength={500}
+                                                    defaultValue={order.internal_note}
+                                                    className={`${inputClass} h-auto py-2`}
+                                                />
+                                            </Field>
+                                            <Button type="submit" variant="secondary" loading={processing}>
+                                                Simpan Perubahan
+                                            </Button>
+                                        </>
+                                    )}
+                                </Form>
+                            </Fold>
                             {destinations.length > 0 && (
                                 <Fold title="Pindahkan ke Cabang Lain">
                                     <Form

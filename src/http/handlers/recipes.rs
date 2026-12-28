@@ -109,3 +109,34 @@ pub async fn store(
 
     Ok(redirect!(index))
 }
+
+pub async fn delete(
+    Authenticated(user): Authenticated<User>,
+    recipe: ServiceInventoryRecipe,
+) -> laravel::Result<Redirect> {
+    if !user.is_owner() {
+        laravel::abort!(403, "Hanya pemilik yang dapat mengatur resep persediaan.");
+    }
+    if recipe.branch_id != user.branch_id {
+        laravel::abort!(404);
+    }
+
+    ServiceInventoryRecipe::query()
+        .filter(ServiceInventoryRecipe::id.eq(recipe.id))
+        .delete()
+        .await?;
+
+    crate::actions::audit::record(
+        &user.branch_id,
+        &user.id,
+        "recipe.deleted",
+        "service_inventory_recipe",
+        &recipe.id.to_string(),
+        serde_json::json!({ "service_id": recipe.service_id, "item_id": recipe.item_id }),
+    )
+    .await?;
+
+    inertia::flash("toast", "Resep dihapus.")?;
+
+    Ok(redirect!(index))
+}

@@ -65,21 +65,21 @@ Catat pengeluaran, tutup kasir setiap hari, lalu bandingkan penerimaan dengan pe
 
 | Modul | Yang bisa dilakukan |
 | --- | --- |
-| **Pesanan** | Terima cucian per kg/pcs/pasang, daftarkan pelanggan baru dan catat uang muka di formulir yang sama, hitung total dengan biaya express/antar dan diskon, majukan status satu tahap, catat pembayaran penuh/sebagian, batalkan dengan alasan, catat refund, cetak nota 80 mm, cari dan filter |
+| **Pesanan** | Terima cucian per kg/pcs/pasang, daftarkan pelanggan baru dan catat uang muka di formulir yang sama, hitung total dengan biaya express/antar dan diskon, majukan status satu tahap, catat pembayaran penuh/sebagian, ubah tanggal, biaya, diskon, dan catatan sebelum selesai, batalkan dengan alasan, catat refund, cetak nota 80 mm, cari dan filter |
 | **Papan produksi** | Pesanan aktif per tahap, penanda terlambat, dan tombol ke tahap berikutnya |
-| **Pelanggan** | Data kontak dengan dedup nomor per cabang, riwayat transaksi, impor/ekspor CSV |
+| **Pelanggan** | Data kontak dengan dedup nomor per cabang, ubah data, jumlah yang belum dibayar, riwayat transaksi, impor/ekspor CSV |
 | **Layanan** | Katalog harga per satuan, durasi pengerjaan, aktif/nonaktif; harga di-snapshot ke pesanan agar nota lama tidak berubah |
-| **Persediaan** | Bahan operasional, ledger mutasi (saldo awal, pembelian, pemakaian, penyesuaian), peringatan stok menipis |
-| **Resep** | Pemakaian bahan otomatis per layanan dan tahap; stok ditahan bila tidak cukup |
-| **Keuangan** | Pengeluaran operasional, tutup kasir harian, rekonsiliasi mutasi transfer/QRIS dari CSV |
+| **Persediaan** | Bahan operasional yang bisa diubah, ledger mutasi (saldo awal, pembelian, pemakaian, penyesuaian), peringatan stok menipis |
+| **Resep** | Pemakaian bahan otomatis per layanan dan tahap; stok ditahan bila tidak cukup; resep yang salah bisa dihapus |
+| **Keuangan** | Pengeluaran operasional (yang salah catat bisa dihapus pemilik), tutup kasir harian, rekonsiliasi mutasi transfer/QRIS dari CSV |
 | **Transfer cabang** | Pindahkan pesanan beserta pembayaran, refund, dan riwayat ke cabang lain |
 | **Notifikasi** | Buka WhatsApp dengan pesan status yang sudah terisi, simpan riwayatnya, tandai terkirim |
 | **Laporan** | Rentang tanggal ≤366 hari, perbandingan periode sebelumnya, grafik penerimaan, layanan terlaris, pelanggan teratas, refund, rekap lintas cabang |
-| **Pengaturan** | Profil usaha, zona waktu, tambah dan pindah cabang, peran staf, ganti kata sandi |
+| **Pengaturan** | Profil usaha, zona waktu, tambah dan pindah cabang, peran staf, reset kata sandi staf, ganti kata sandi sendiri |
 | **Audit log** | Jejak aksi penting: status pesanan, pemakaian bahan, transfer, impor, rekonsiliasi, backup |
 | **Backup** | Ekspor dan pulihkan data operasional cabang dalam JSON (transaksional) |
 | **Lisensi Pro** | Verifikasi kode aktivasi `LOS1.…` dengan tanda tangan Ed25519 |
-| **Lacak publik** | Halaman `/lacak` untuk pelanggan mengecek status tanpa login |
+| **Lacak publik** | Halaman `/lacak` untuk pelanggan mengecek status tanpa login, juga lewat tautan langsung di pesan WhatsApp |
 
 ## Memulai
 
@@ -223,6 +223,7 @@ laundry/
 - **Total tagihan**: `jumlah × harga snapshot + biaya express + biaya antar − diskon`. Diskon tidak boleh melebihi subtotal ditambah biaya tambahan.
 - **Snapshot harga**: pesanan menyimpan `unit_price_snapshot`, `service_name_snapshot`, `unit`, dan `quantity`, sehingga perubahan katalog tidak mengubah nota lama.
 - **Status pembayaran**: dihitung dari `paid_amount` terhadap `amount` → `unpaid` / `partial` / `paid`.
+- **Ubah pesanan**: memakai harga satuan saat cucian diterima. Jumlah terkunci setelah cucian diproses, dan total tidak boleh lebih kecil dari uang yang sudah dibayar.
 - **Refund**: hanya untuk pesanan yang sudah dibatalkan, tidak melebihi saldo pembayaran bersih, wajib alasan 3–300 karakter.
 - **Resep persediaan**: jumlah per satuan layanan dibulatkan ke atas ke 0,001 satuan stok; pemakaian dicatat sebagai mutasi dengan `order_id`.
 - **Pembulatan berat**: pesanan per kg dibulatkan ke Rupiah terdekat; pcs/pasang menerima jumlah bulat.
@@ -249,7 +250,7 @@ laundry/
 | Backup | `/settings/backup` | ekspor/pulihkan JSON (transaksional) |
 | Lisensi Pro | `/license` | verifikasi Ed25519 kode `LOS1.…` |
 | Pengaturan | `/settings` | profil usaha, cabang, staf, kata sandi |
-| Lacak publik | `/lacak` | cek status pesanan tanpa login, dibatasi 20 kali per menit |
+| Lacak publik | `/lacak`, `/lacak?nomor=…` | cek status pesanan tanpa login, dibatasi 20 kali per menit |
 | Diagnosa | `/diag?token=…` | hanya aktif bila `DIAG_TOKEN` (minimal 16 karakter) diisi |
 
 ## Pengujian
@@ -259,7 +260,7 @@ cargo test --offline --test domain
 cargo test --offline --test features
 ```
 
-`features` menjalankan 16 alur lewat HTTP dan PostgreSQL, antara lain pesanan dengan uang muka, refund, isolasi antar usaha, stok desimal, dan halaman lacak. Tiap test memakai database sementara yang dibuat dari `DATABASE_URL`.
+`features` menjalankan 21 alur lewat HTTP dan PostgreSQL, antara lain pesanan dengan uang muka, refund, isolasi antar usaha, stok desimal, dan halaman lacak. Tiap test memakai database sementara yang dibuat dari `DATABASE_URL`.
 
 `domain` menguji aturan domain: transisi status satu tahap, status terminal, perhitungan total dengan pembulatan, batas diskon, status pembayaran, dan label berbahasa Indonesia.
 

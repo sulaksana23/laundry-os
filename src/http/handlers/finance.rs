@@ -92,7 +92,7 @@ pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<
 
     Ok(inertia::render(
         "Finance/Index",
-        props! { expenses, closings, expected_cash, cash_in, cash_out, today => today.to_string() },
+        props! { expenses, closings, expected_cash, cash_in, cash_out, today => today.to_string(), is_owner => user.is_owner() },
     ))
 }
 
@@ -191,6 +191,43 @@ pub async fn close_cash(
     }
 
     inertia::flash("toast", "Tutup kasir tercatat.")?;
+
+    Ok(redirect!(index))
+}
+
+/// Hapus pengeluaran yang salah catat. Isinya tetap tersimpan di audit log.
+pub async fn delete_expense(
+    Authenticated(user): Authenticated<User>,
+    expense: Expense,
+) -> laravel::Result<Redirect> {
+    if !user.is_owner() {
+        laravel::abort!(403, "Hanya pemilik yang dapat menghapus pengeluaran.");
+    }
+    if expense.branch_id != user.branch_id {
+        laravel::abort!(404);
+    }
+
+    Expense::query()
+        .filter(Expense::id.eq(expense.id))
+        .delete()
+        .await?;
+
+    crate::actions::audit::record(
+        &user.branch_id,
+        &user.id,
+        "expense.deleted",
+        "expense",
+        &expense.id.to_string(),
+        serde_json::json!({
+            "description": expense.description,
+            "amount": expense.amount,
+            "method": expense.method,
+            "incurred_at": expense.incurred_at.to_string(),
+        }),
+    )
+    .await?;
+
+    inertia::flash("toast", "Pengeluaran dihapus.")?;
 
     Ok(redirect!(index))
 }

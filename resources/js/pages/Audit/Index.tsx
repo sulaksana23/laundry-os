@@ -18,6 +18,11 @@ type AuditEvent = {
 const actionLabels: Record<string, string> = {
     'backup.restored': 'Backup dipulihkan',
     'branch.created': 'Cabang ditambahkan',
+    'customer.updated': 'Data pelanggan diubah',
+    'expense.deleted': 'Pengeluaran dihapus',
+    'order.updated': 'Pesanan diubah',
+    'recipe.deleted': 'Resep dihapus',
+    'staff.password_reset': 'Kata sandi staf direset',
     'customer.imported': 'Pelanggan diimpor',
     'finance.reconciliation_ignored': 'Mutasi diabaikan',
     'finance.reconciliation_imported': 'Mutasi diimpor',

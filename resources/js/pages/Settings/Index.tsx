@@ -1,4 +1,5 @@
 import { Form, router, usePage } from '@inertiajs/react';
+import { useState } from 'react';
 
 import { Icon } from '@/components/icons';
 import { Button, ButtonLink, Card, CardHeader, Field, inputClass } from '@/components/ui';
@@ -22,6 +23,7 @@ const roleLabels: Record<string, string> = {
 };
 
 export default function SettingsIndex({ branch, staff, branches, timezones, is_owner }: Props) {
+    const [resetting, setResetting] = useState<User | null>(null);
     const me = usePage<SharedProps>().props.auth.user?.id;
 
     function updateStaff(member: User, changes: { role?: UserRole; is_active?: boolean }) {
@@ -186,15 +188,24 @@ export default function SettingsIndex({ branch, staff, branches, timezones, is_o
                                         </td>
                                         <td className="px-4 py-2.5">
                                             {is_owner && member.id !== me && member.role !== 'owner' && (
-                                                <button
-                                                    type="button"
-                                                    onClick={() =>
-                                                        updateStaff(member, { is_active: !member.is_active })
-                                                    }
-                                                    className="font-medium text-accent hover:underline"
-                                                >
-                                                    {member.is_active ? 'Nonaktifkan' : 'Aktifkan'}
-                                                </button>
+                                                <div className="flex flex-col items-start gap-1.5">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() =>
+                                                            updateStaff(member, { is_active: !member.is_active })
+                                                        }
+                                                        className="font-medium text-accent hover:underline"
+                                                    >
+                                                        {member.is_active ? 'Nonaktifkan' : 'Aktifkan'}
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setResetting(member)}
+                                                        className="font-medium text-muted hover:underline"
+                                                    >
+                                                        Reset sandi
+                                                    </button>
+                                                </div>
                                             )}
                                         </td>
                                     </tr>
@@ -202,6 +213,45 @@ export default function SettingsIndex({ branch, staff, branches, timezones, is_o
                             </tbody>
                         </table>
                     </div>
+                    {resetting && (
+                        <Form
+                            key={resetting.id}
+                            action={`/settings/staff/${resetting.id}/password`}
+                            method="post"
+                            options={{ preserveScroll: true }}
+                            onSuccess={() => setResetting(null)}
+                            className="flex flex-col gap-3 border-t border-border p-4"
+                        >
+                            {({ errors, processing }) => (
+                                <>
+                                    <Field
+                                        label={`Kata sandi baru untuk ${resetting.full_name}`}
+                                        name="staff_password"
+                                        error={errors.password}
+                                        hint="Beri tahu orangnya langsung, lalu minta ia menggantinya sendiri."
+                                    >
+                                        <input
+                                            id="staff_password"
+                                            name="password"
+                                            type="password"
+                                            autoComplete="new-password"
+                                            autoFocus
+                                            required
+                                            className={inputClass}
+                                        />
+                                    </Field>
+                                    <div className="flex gap-2">
+                                        <Button type="submit" loading={processing}>
+                                            Simpan Sandi
+                                        </Button>
+                                        <Button type="button" variant="secondary" onClick={() => setResetting(null)}>
+                                            Batal
+                                        </Button>
+                                    </div>
+                                </>
+                            )}
+                        </Form>
+                    )}
                 </Card>
             </div>
 

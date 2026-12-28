@@ -1,7 +1,7 @@
 use laravel::auth::Authenticated;
 use laravel::db;
 use laravel::inertia::{self, Page, props};
-use laravel::model::create;
+use laravel::model::{create, update};
 use laravel::prelude::*;
 
 use crate::models::{Customer, Order, OrderStatus, User};
@@ -68,6 +68,11 @@ pub async fn show(
         .filter(|order| order.status != OrderStatus::Cancelled)
         .map(|order| order.amount)
         .sum();
+    let total_unpaid: i64 = orders
+        .iter()
+        .filter(|order| order.status != OrderStatus::Cancelled)
+        .map(|order| order.amount - order.paid_amount)
+        .sum();
     let last_order_at = orders.first().map(|order| order.received_at.to_string());
 
     Ok(inertia::render(
@@ -77,6 +82,7 @@ pub async fn show(
             orders,
             total_orders,
             total_spent,
+            total_unpaid,
             last_order_at,
         },
     ))
@@ -109,4 +115,43 @@ pub async fn store(
     inertia::flash("toast", "Pelanggan berhasil ditambahkan.")?;
 
     Ok(redirect!(index))
+}
+
+/// Betulkan nama atau nomor pelanggan. Pesanan lamanya ikut memakai data baru.
+pub async fn update(
+    Authenticated(user): Authenticated<User>,
+    mut customer: Customer,
+    Valid(input): Valid<StoreCustomer>,
+) -> laravel::Result<Redirect> {
+    if customer.branch_id != user.branch_id {
+        laravel::abort!(404);
+    }
+
+    let name = input.name.trim().to_owned();
+    let phone = input.phone.trim().to_owned();
+    let taken = Customer::query()
+        .filter(Customer::branch_id.eq(user.branch_id.clone()))
+        .filter(Customer::phone.eq(phone.clone()))
+        .filter(Customer::id.ne(customer.id))
+        .exists()
+        .await?;
+    if taken {
+        laravel::validation::invalid!(phone => "Nomor telepon sudah dipakai pelanggan lain.");
+    }
+
+    update!(customer { name, phone }).await?;
+
+    crate::actions::audit::record(
+        &user.branch_id,
+        &user.id,
+        "customer.updated",
+        "customer",
+        &customer.id.to_string(),
+        serde_json::json!({}),
+    )
+    .await?;
+
+    inertia::flash("toast", "Data pelanggan diperbarui.")?;
+
+    Ok(redirect!(show, customer))
 }
