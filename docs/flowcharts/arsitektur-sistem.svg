@@ -24,7 +24,7 @@
 <text x="846" y="230" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-size="10.5" fill="#a3ada3">sessions · cache · jobs</text>
 <rect x="370" y="310" width="260" height="58" rx="10" fill="#1b201c" stroke="#5d685f" stroke-width="1.5"/>
 <text x="500.0" y="335.0" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-size="13" font-weight="700" fill="#f2f5f0">WhatsApp</text>
-<text x="500.0" y="353.0" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-size="10.5" fill="#a3ada3">catatan notifikasi manual</text>
+<text x="500.0" y="353.0" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-size="10.5" fill="#a3ada3">pesan terisi, staf mengirim</text>
 <line x1="264" y1="115" x2="368" y2="142" stroke="#5d685f" stroke-width="1.8" marker-end="url(#ah)"/>
 <text x="316.0" y="122.5" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-size="11" font-weight="600" fill="#f2f5f0">HTTPS</text>
 <line x1="264" y1="227" x2="368" y2="208" stroke="#5d685f" stroke-width="1.8" marker-end="url(#ah)"/>
@@ -33,5 +33,5 @@
 <text x="682.0" y="154.0" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-size="11" font-weight="600" fill="#f2f5f0">SQL</text>
 <line x1="734" y1="200" x2="630" y2="200" stroke="#5d685f" stroke-width="1.8" marker-end="url(#ah)"/>
 <polyline points="500,274 500,308" fill="none" stroke="#5d685f" stroke-width="1.8" marker-end="url(#ah)"/>
-<text x="586" y="296" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-size="11" font-weight="600" fill="#f2f5f0">dikirim manual</text>
+<text x="586" y="296" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-size="11" font-weight="600" fill="#f2f5f0">tautan wa.me</text>
 </svg>

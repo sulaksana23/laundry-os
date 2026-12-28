@@ -4,8 +4,8 @@ use laravel::model::create;
 use laravel::prelude::*;
 use laravel::time::civil::Date;
 
-use crate::actions::time::local_date;
-use crate::models::{CashClosing, Expense, Payment, PaymentMethod, User};
+use crate::actions::time::Clock;
+use crate::models::{CashClosing, Expense, OrderRefund, Payment, PaymentMethod, User};
 
 #[laravel::input]
 #[validate(authenticated)]
@@ -31,6 +31,20 @@ pub struct CloseCash {
     pub note: Option<String>,
 }
 
+/// Uang tunai yang dikembalikan ke pelanggan pada satu tanggal.
+async fn cash_refunds(branch_id: &str, clock: &Clock, day: Date) -> laravel::Result<i64> {
+    Ok(OrderRefund::query()
+        .filter(OrderRefund::branch_id.eq(branch_id.to_owned()))
+        .get()
+        .await?
+        .iter()
+        .filter(|refund| {
+            refund.method == PaymentMethod::Cash && clock.date(refund.created_at) == day
+        })
+        .map(|refund| refund.amount)
+        .sum())
+}
+
 pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<Page> {
     let expenses = Expense::query()
         .filter(Expense::branch_id.eq(user.branch_id.clone()))
@@ -47,7 +61,9 @@ pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<
         .await?;
 
     // Perkiraan kas hari ini: pembayaran tunai dikurangi pengeluaran tunai pada tanggal lokal cabang.
-    let today = crate::actions::time::today_local();
+    let clock = Clock::of(&user.branch_id).await?;
+    let today = clock.today();
+    let refunds = cash_refunds(&user.branch_id, &clock, today).await?;
     let payments = Payment::query()
         .filter(Payment::branch_id.eq(user.branch_id.clone()))
         .get()
@@ -55,16 +71,23 @@ pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<
 
     let cash_in: i64 = payments
         .iter()
-        .filter(|payment| payment.method == PaymentMethod::Cash && local_date(payment.received_at) == today)
+        .filter(|payment| {
+            payment.method == PaymentMethod::Cash && clock.date(payment.received_at) == today
+        })
         .map(|payment| payment.amount)
         .sum();
 
-    let cash_out: i64 = expenses
+    let cash_out: i64 = Expense::query()
+        .filter(Expense::branch_id.eq(user.branch_id.clone()))
+        .filter(Expense::incurred_at.eq(today))
+        .get()
+        .await?
         .iter()
-        .filter(|expense| expense.method == PaymentMethod::Cash && expense.incurred_at == today)
+        .filter(|expense| expense.method == PaymentMethod::Cash)
         .map(|expense| expense.amount)
         .sum();
 
+    let cash_out = cash_out + refunds;
     let expected_cash = cash_in - cash_out;
 
     Ok(inertia::render(
@@ -105,7 +128,9 @@ pub async fn close_cash(
         laravel::validation::invalid!(counted_amount => "Kas terhitung tidak boleh negatif.");
     }
 
-    // Hitung perkiraan kas untuk tanggal tutup: pembayaran tunai − pengeluaran tunai.
+    // Hitung perkiraan kas untuk tanggal tutup: pembayaran tunai − pengeluaran dan refund tunai.
+    let clock = Clock::of(&user.branch_id).await?;
+    let refunds = cash_refunds(&user.branch_id, &clock, input.closing_date).await?;
     let payments = Payment::query()
         .filter(Payment::branch_id.eq(user.branch_id.clone()))
         .get()
@@ -113,7 +138,10 @@ pub async fn close_cash(
 
     let cash_in: i64 = payments
         .iter()
-        .filter(|payment| payment.method == PaymentMethod::Cash && local_date(payment.received_at) == input.closing_date)
+        .filter(|payment| {
+            payment.method == PaymentMethod::Cash
+                && clock.date(payment.received_at) == input.closing_date
+        })
         .map(|payment| payment.amount)
         .sum();
 
@@ -124,11 +152,13 @@ pub async fn close_cash(
 
     let cash_out: i64 = expenses
         .iter()
-        .filter(|expense| expense.method == PaymentMethod::Cash && expense.incurred_at == input.closing_date)
+        .filter(|expense| {
+            expense.method == PaymentMethod::Cash && expense.incurred_at == input.closing_date
+        })
         .map(|expense| expense.amount)
         .sum();
 
-    let expected_amount = cash_in - cash_out;
+    let expected_amount = cash_in - cash_out - refunds;
 
     let existing = CashClosing::query()
         .filter(CashClosing::branch_id.eq(user.branch_id.clone()))

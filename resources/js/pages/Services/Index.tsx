@@ -1,4 +1,5 @@
-import { Form } from '@inertiajs/react';
+import { Form, router } from '@inertiajs/react';
+import { useState } from 'react';
 
 import { Button, Card, CardHeader, EmptyState, Field, formatRupiah, inputClass } from '@/components/ui';
 import AppLayout from '@/layouts/AppLayout';
@@ -9,45 +10,77 @@ type Props = {
 };
 
 export default function ServicesIndex({ services }: Props) {
+    const [editing, setEditing] = useState<Service | null>(null);
+
+    function toggle({ id, name, description, unit, price_per_unit, duration_minutes, is_active }: Service) {
+        router.post(
+            `/services/${id}`,
+            { name, description, unit, price_per_unit, duration_minutes, is_active: !is_active },
+            { preserveScroll: true },
+        );
+    }
+
     return (
         <AppLayout title="Layanan" description="Katalog harga layanan">
-            <div className="grid gap-3 md:grid-cols-3">
-                <Card className="md:col-span-2">
-                    <CardHeader title="Katalog layanan" />
+            <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-3">
+                <Card className="lg:col-span-2">
+                    <CardHeader title="Katalog Layanan" />
                     {services.length === 0 ? (
-                        <EmptyState title="Belum ada layanan" description="Tambahkan layanan pertama di formulir samping." />
+                        <EmptyState
+                            title="Belum ada layanan"
+                            description="Tambahkan layanan pertama di formulir samping."
+                        />
                     ) : (
                         <div className="overflow-x-auto">
-                            <table className="w-full text-[12px]">
-                                <thead className="bg-surface-raised text-left text-[11px] text-muted">
+                            <table className="w-full text-[13px]">
+                                <thead className="bg-surface-raised text-left text-[12px] text-muted">
                                     <tr>
-                                        <th className="px-2.5 py-1 font-medium">Nama</th>
-                                        <th className="px-2.5 py-1 font-medium">Satuan</th>
-                                        <th className="px-2.5 py-1 text-right font-medium">Harga</th>
-                                        <th className="px-2.5 py-1 text-right font-medium">Durasi</th>
-                                        <th className="px-2.5 py-1 font-medium">Status</th>
+                                        <th className="px-4 py-2.5 font-medium">Nama</th>
+                                        <th className="px-4 py-2.5 font-medium">Satuan</th>
+                                        <th className="px-4 py-2.5 text-right font-medium">Harga</th>
+                                        <th className="px-4 py-2.5 text-right font-medium">Durasi</th>
+                                        <th className="px-4 py-2.5 font-medium">Status</th>
+                                        <th className="px-4 py-2.5 text-right font-medium">Aksi</th>
                                     </tr>
                                 </thead>
                                 <tbody>
                                     {services.map((service) => (
                                         <tr key={service.id} className="border-t border-border hover:bg-surface-hover">
-                                            <td className="px-2.5 py-1">
+                                            <td className="px-4 py-2.5">
                                                 <p className="font-medium">{service.name}</p>
                                                 {service.description && (
-                                                    <p className="text-[11px] text-muted">{service.description}</p>
+                                                    <p className="text-[12px] text-muted">{service.description}</p>
                                                 )}
                                             </td>
-                                            <td className="px-2.5 py-1">{service.unit}</td>
-                                            <td className="px-2.5 py-1 text-right tabular-nums">
+                                            <td className="px-4 py-2.5">{service.unit}</td>
+                                            <td className="px-4 py-2.5 text-right tabular-nums">
                                                 {formatRupiah(service.price_per_unit)}
                                             </td>
-                                            <td className="px-2.5 py-1 text-right tabular-nums">
+                                            <td className="px-4 py-2.5 text-right tabular-nums">
                                                 {Math.round(service.duration_minutes / 60)} jam
                                             </td>
-                                            <td className="px-2.5 py-1">
+                                            <td className="px-4 py-2.5">
                                                 <span className={service.is_active ? 'text-success' : 'text-muted'}>
                                                     {service.is_active ? 'Aktif' : 'Nonaktif'}
                                                 </span>
+                                            </td>
+                                            <td className="px-4 py-2.5 text-right whitespace-nowrap">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setEditing(service)}
+                                                    aria-label={`Ubah ${service.name}`}
+                                                    className="p-1.5 font-medium text-accent hover:underline"
+                                                >
+                                                    Ubah
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => toggle(service)}
+                                                    aria-label={`${service.is_active ? 'Nonaktifkan' : 'Aktifkan'} ${service.name}`}
+                                                    className="p-1.5 font-medium text-muted hover:underline"
+                                                >
+                                                    {service.is_active ? 'Nonaktifkan' : 'Aktifkan'}
+                                                </button>
                                             </td>
                                         </tr>
                                     ))}
@@ -58,19 +91,46 @@ export default function ServicesIndex({ services }: Props) {
                 </Card>
 
                 <Card>
-                    <CardHeader title="Tambah layanan" />
-                    <Form action="/services" method="post" resetOnSuccess className="flex flex-col gap-3 p-3">
+                    <CardHeader
+                        title={editing ? 'Ubah Layanan' : 'Tambah Layanan'}
+                        description={editing ? 'Harga baru hanya berlaku untuk pesanan berikutnya' : undefined}
+                    />
+                    <Form
+                        key={editing?.id ?? 'baru'}
+                        action={editing ? `/services/${editing.id}` : '/services'}
+                        method="post"
+                        resetOnSuccess
+                        onSuccess={() => setEditing(null)}
+                        options={{ preserveScroll: true }}
+                        className="flex flex-col gap-3.5 p-4"
+                    >
                         {({ errors, processing }) => (
                             <>
                                 <Field label="Nama layanan" name="name" error={errors.name}>
-                                    <input id="name" name="name" required className={inputClass} />
+                                    <input
+                                        id="name"
+                                        name="name"
+                                        defaultValue={editing?.name}
+                                        required
+                                        className={inputClass}
+                                    />
                                 </Field>
                                 <Field label="Deskripsi" name="description" error={errors.description}>
-                                    <input id="description" name="description" className={inputClass} />
+                                    <input
+                                        id="description"
+                                        name="description"
+                                        defaultValue={editing?.description}
+                                        className={inputClass}
+                                    />
                                 </Field>
                                 <div className="grid grid-cols-2 gap-2">
                                     <Field label="Satuan" name="unit" error={errors.unit}>
-                                        <select id="unit" name="unit" className={inputClass}>
+                                        <select
+                                            id="unit"
+                                            name="unit"
+                                            defaultValue={editing?.unit}
+                                            className={inputClass}
+                                        >
                                             <option value="kg">kg</option>
                                             <option value="pcs">pcs</option>
                                             <option value="pasang">pasang</option>
@@ -80,6 +140,7 @@ export default function ServicesIndex({ services }: Props) {
                                         <input
                                             id="price_per_unit"
                                             name="price_per_unit"
+                                            defaultValue={editing?.price_per_unit}
                                             type="number"
                                             min="0"
                                             required
@@ -87,20 +148,31 @@ export default function ServicesIndex({ services }: Props) {
                                         />
                                     </Field>
                                 </div>
-                                <Field label="Durasi (menit)" name="duration_minutes" error={errors.duration_minutes}>
+                                <Field
+                                    label="Lama pengerjaan (menit)"
+                                    hint="1 hari = 1440 menit. Dipakai untuk mengisi tanggal selesai."
+                                    name="duration_minutes"
+                                    error={errors.duration_minutes}
+                                >
                                     <input
                                         id="duration_minutes"
                                         name="duration_minutes"
                                         type="number"
                                         min="1"
                                         max="43200"
-                                        defaultValue={2880}
+                                        defaultValue={editing?.duration_minutes ?? 2880}
                                         className={inputClass}
                                     />
                                 </Field>
+                                {editing && <input type="hidden" name="is_active" value={String(editing.is_active)} />}
                                 <Button type="submit" loading={processing}>
                                     Simpan
                                 </Button>
+                                {editing && (
+                                    <Button type="button" variant="ghost" onClick={() => setEditing(null)}>
+                                        Batal
+                                    </Button>
+                                )}
                             </>
                         )}
                     </Form>

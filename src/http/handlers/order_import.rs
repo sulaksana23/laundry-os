@@ -83,6 +83,8 @@ pub async fn store(
         return Ok(redirect!(index));
     }
 
+    let today = crate::actions::time::Clock::of(&user.branch_id).await?.today();
+
     for candidate in &analysis.valid {
         let due_at = match candidate.due_at.parse::<Date>() {
             Ok(date) => date,
@@ -113,7 +115,7 @@ pub async fn store(
             }
         };
 
-        let order_id = format!("LND-{}-{}", "IMP", laravel::str::uuid().simple());
+        let order_id = crate::actions::order_number::new(today);
 
         create!(Order {
             id: order_id.clone(),

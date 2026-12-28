@@ -30,16 +30,29 @@ fn transferable(status: OrderStatus) -> bool {
 }
 
 pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<Page> {
-    let branches = Branch::query()
-        .order_by(Branch::name.asc())
-        .get()
-        .await?;
-
+    // Nama cabang pada transfer lama tetap tampil walau aksesnya hanya lewat transfer itu.
     let transfers = OrderTransfer::query()
+        .filter(laravel::db::any([
+            OrderTransfer::from_branch_id.eq(user.branch_id.clone()),
+            OrderTransfer::to_branch_id.eq(user.branch_id.clone()),
+        ]))
         .order_by(OrderTransfer::created_at.desc())
         .limit(50)
         .get()
         .await?;
+
+    let ids: Vec<String> = transfers
+        .iter()
+        .flat_map(|transfer| [transfer.from_branch_id.clone(), transfer.to_branch_id.clone()])
+        .chain([user.branch_id.clone()])
+        .collect();
+    let branches: Vec<serde_json::Value> = Branch::query()
+        .filter(Branch::id.is_in(ids))
+        .get()
+        .await?
+        .into_iter()
+        .map(|branch| serde_json::json!({ "id": branch.id, "name": branch.name }))
+        .collect();
 
     Ok(inertia::render(
         "Transfers/Index",
@@ -66,10 +79,10 @@ pub async fn store(
         return Ok(redirect!(crate::http::handlers::orders::show, order));
     }
 
-    let destination = Branch::query()
-        .filter(Branch::id.eq(input.to_branch_id.clone()))
-        .first()
-        .await?;
+    let destination = crate::actions::branches::accessible(&user)
+        .await?
+        .into_iter()
+        .find(|branch| branch.id == input.to_branch_id);
 
     let Some(destination) = destination else {
         inertia::flash("error", "Cabang tujuan tidak ditemukan.")?;

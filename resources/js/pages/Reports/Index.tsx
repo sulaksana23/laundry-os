@@ -1,136 +1,168 @@
 import { router } from '@inertiajs/react';
 import { useState } from 'react';
 
+import BarChart, { RankList } from '@/components/BarChart';
 import { Icon } from '@/components/icons';
-import { Button, Card, CardHeader, formatRupiah, inputClass } from '@/components/ui';
+import {
+    Button,
+    Card,
+    CardHeader,
+    Stat,
+    formatDate,
+    formatRupiah,
+    inputClass,
+    paymentMethodLabels,
+} from '@/components/ui';
 import AppLayout from '@/layouts/AppLayout';
+import type { PaymentMethod, Ranked } from '@/types';
 
 type Props = {
-    order_count: number;
-    gross: number;
-    received: number;
-    expense_total: number;
-    net: number;
-    previous_received: number;
-    by_method: Array<{ method: string; total: number }>;
-    branch_rows: Array<{ id: string; name: string; income: number }>;
-    from: string;
-    to: string;
+    report: {
+        from: string;
+        to: string;
+        order_count: number;
+        gross: number;
+        received: number;
+        refunded: number;
+        expense_total: number;
+        net: number;
+        previous_received: number;
+        by_method: { method: PaymentMethod; total: number }[];
+        chart: [string, number][];
+        services: Ranked[];
+        customers: Ranked[];
+    };
+    branch_rows: { id: string; name: string; income: number }[];
 };
+
+const month = new Intl.DateTimeFormat('id-ID', { month: 'short', year: 'numeric', timeZone: 'UTC' });
+
+/** Label server: YYYY-MM-DD untuk harian, YYYY-MM untuk bulanan. */
+function bar([label, value]: [string, number]) {
+    return label.length === 7
+        ? { label: label.slice(5), detail: month.format(new Date(`${label}-01T00:00:00Z`)), value }
+        : { label: String(Number(label.slice(8))), detail: formatDate(label), value };
+}
 
 function Row({ label, value, tone }: { label: string; value: string | number; tone?: string }) {
     return (
-        <div className="flex items-center justify-between border-b border-border px-3 py-2 text-[13px] last:border-b-0">
+        <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-3 text-[13px] last:border-b-0">
             <span className="text-muted">{label}</span>
             <span className={`font-medium tabular-nums ${tone ?? ''}`}>{value}</span>
         </div>
     );
 }
 
-export default function ReportsIndex({
-    order_count,
-    gross,
-    received,
-    expense_total,
-    net,
-    previous_received,
-    by_method,
-    branch_rows,
-    from,
-    to,
-}: Props) {
-    const [fromDate, setFromDate] = useState(from);
-    const [toDate, setToDate] = useState(to);
-
-    const delta = previous_received > 0 ? ((received - previous_received) / previous_received) * 100 : null;
+export default function ReportsIndex({ report, branch_rows }: Props) {
+    const [from, setFrom] = useState(report.from);
+    const [to, setTo] = useState(report.to);
+    const { received, previous_received: previous, net } = report;
+    const change = previous > 0 ? ((received - previous) / previous) * 100 : null;
 
     return (
-        <AppLayout title="Laporan" description="Ringkasan usaha per rentang tanggal">
-            <Card className="mb-3 max-w-xl">
-                <CardHeader title="Rentang tanggal" description="Maksimal 366 hari" />
+        <AppLayout title="Laporan" description={`${formatDate(report.from)} sampai ${formatDate(report.to)}`}>
+            <Card className="mb-4">
                 <form
                     onSubmit={(event) => {
                         event.preventDefault();
-                        router.get('/reports', { from: fromDate, to: toDate }, { preserveState: true, replace: true });
+                        router.get('/reports', { from, to }, { preserveState: true, replace: true });
                     }}
-                    className="flex flex-wrap items-end gap-2 p-3"
+                    className="grid grid-cols-2 items-end gap-3 p-4 sm:flex"
                 >
                     <div>
-                        <label htmlFor="from" className="mb-1 block text-[11px] text-muted">
+                        <label htmlFor="from" className="mb-1 block text-[12px] text-muted">
                             Dari
                         </label>
                         <input
                             id="from"
                             type="date"
-                            value={fromDate}
-                            onChange={(event) => setFromDate(event.target.value)}
+                            required
+                            value={from}
+                            onChange={(event) => setFrom(event.target.value)}
                             className={inputClass}
                         />
                     </div>
                     <div>
-                        <label htmlFor="to" className="mb-1 block text-[11px] text-muted">
+                        <label htmlFor="to" className="mb-1 block text-[12px] text-muted">
                             Sampai
                         </label>
                         <input
                             id="to"
                             type="date"
-                            value={toDate}
-                            onChange={(event) => setToDate(event.target.value)}
+                            required
+                            value={to}
+                            onChange={(event) => setTo(event.target.value)}
                             className={inputClass}
                         />
                     </div>
-                    <Button type="submit" variant="secondary">
-                        Terapkan
-                    </Button>
+                    <Button type="submit">Tampilkan</Button>
                     <a
-                        href={`/reports/export?from=${fromDate}&to=${toDate}`}
-                        className="inline-flex h-7 items-center gap-1 rounded-md border border-border bg-surface-raised px-2 text-[12px] font-medium hover:bg-surface-hover"
+                        href={`/reports/export?from=${report.from}&to=${report.to}`}
+                        className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border border-border bg-surface-raised px-3.5 text-[13px] font-semibold hover:bg-surface-hover"
                     >
-                        <Icon name="download" className="size-3.5" />
+                        <Icon name="download" className="size-4" />
                         Ekspor CSV
                     </a>
                 </form>
             </Card>
 
-            <div className="grid gap-3 md:grid-cols-2">
-                <Card>
-                    <CardHeader title="Ringkasan keuangan" description={`${from} — ${to}`} />
-                    <Row label="Jumlah pesanan" value={order_count} />
-                    <Row label="Total tagihan" value={formatRupiah(gross)} />
-                    <Row label="Penerimaan tercatat" value={formatRupiah(received)} />
-                    <Row
-                        label="Periode sebelumnya"
-                        value={formatRupiah(previous_received)}
-                        tone={delta !== null && delta < 0 ? 'text-danger' : ''}
-                    />
-                    {delta !== null && (
-                        <Row
-                            label="Perubahan"
-                            value={`${delta >= 0 ? '+' : ''}${delta.toFixed(1)}%`}
-                            tone={delta >= 0 ? 'text-success' : 'text-danger'}
-                        />
-                    )}
-                    <Row label="Total pengeluaran" value={formatRupiah(expense_total)} />
-                    <Row label="Bersih" value={formatRupiah(net)} tone={net >= 0 ? 'text-success' : 'text-danger'} />
-                </Card>
+            <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
+                <Stat
+                    label="Uang Masuk"
+                    value={formatRupiah(received)}
+                    hint={
+                        change === null
+                            ? 'Belum ada pembanding'
+                            : `${change >= 0 ? 'Naik' : 'Turun'} ${Math.abs(change).toFixed(1).replace('.', ',')}% dari periode sebelumnya`
+                    }
+                />
+                <Stat label="Pengeluaran" value={formatRupiah(report.expense_total)} />
+                <Stat
+                    label="Bersih"
+                    value={formatRupiah(net)}
+                    tone={net < 0 ? 'text-danger' : 'text-success'}
+                    hint="Setelah refund dan pengeluaran"
+                />
+                <Stat label="Pesanan" value={report.order_count} hint={`Nilai tagihan ${formatRupiah(report.gross)}`} />
+            </div>
 
-                <div className="flex flex-col gap-3">
+            <Card className="mb-4">
+                <CardHeader
+                    title="Uang Masuk"
+                    description={report.chart[0]?.[0].length === 7 ? 'Per bulan' : 'Per hari'}
+                />
+                <BarChart title="Uang masuk pada periode laporan" bars={report.chart.map(bar)} />
+            </Card>
+
+            <div className="grid items-start gap-4 lg:grid-cols-2">
+                <Card>
+                    <CardHeader title="Layanan Terlaris" />
+                    <RankList rows={report.services} empty="Belum ada pesanan pada periode ini." />
+                </Card>
+                <Card>
+                    <CardHeader title="Pelanggan Teratas" />
+                    <RankList rows={report.customers} empty="Belum ada pesanan pada periode ini." />
+                </Card>
+                <Card>
+                    <CardHeader title="Rincian Uang" />
+                    {report.by_method.map((item) => (
+                        <Row
+                            key={item.method}
+                            label={`Masuk lewat ${paymentMethodLabels[item.method] ?? item.method}`}
+                            value={formatRupiah(item.total)}
+                        />
+                    ))}
+                    <Row label="Refund ke pelanggan" value={formatRupiah(report.refunded)} />
+                    <Row label="Uang masuk periode sebelumnya" value={formatRupiah(previous)} />
+                </Card>
+                {branch_rows.length > 0 && (
                     <Card>
-                        <CardHeader title="Penerimaan per metode" />
-                        {by_method.map((item) => (
-                            <Row key={item.method} label={item.method} value={formatRupiah(item.total)} />
+                        <CardHeader title="Uang Masuk Per Cabang" />
+                        {branch_rows.map((branch) => (
+                            <Row key={branch.id} label={branch.name} value={formatRupiah(branch.income)} />
                         ))}
                     </Card>
-
-                    {branch_rows.length > 0 && (
-                        <Card>
-                            <CardHeader title="Rekap lintas cabang" />
-                            {branch_rows.map((branch) => (
-                                <Row key={branch.id} label={branch.name} value={formatRupiah(branch.income)} />
-                            ))}
-                        </Card>
-                    )}
-                </div>
+                )}
             </div>
         </AppLayout>
     );

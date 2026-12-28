@@ -23,19 +23,29 @@ Semua gambar di halaman ini diambil dari aplikasi yang berjalan dengan data cont
 
 ### Pesanan
 
-Cari dan saring pesanan menurut status, jatuh tempo, dan pembayaran. Status cucian, total, dan jumlah yang sudah dibayar langsung terlihat.
+Cari pesanan lewat nama, telepon, atau nomornya, lalu saring menurut status, jatuh tempo, dan pembayaran. Status cucian, total, dan jumlah yang sudah dibayar langsung terlihat.
 
 ![Daftar pesanan](docs/images/pesanan.png)
 
-Dari halaman detail, majukan proses cucian, catat pembayaran, dan lihat riwayat statusnya.
+Papan Produksi mengelompokkan pesanan per tahap, yang paling mendesak di atas. Satu tombol memindahkannya ke tahap berikutnya.
+
+![Papan produksi per tahap](docs/images/papan-produksi.png)
+
+Dari halaman detail, majukan proses cucian, catat pembayaran, cetak nota, atau kabari pelanggan lewat WhatsApp.
 
 ![Detail pesanan dengan riwayat status dan pembayaran](docs/images/detail-pesanan.png)
 
 ### Di ponsel
 
-Ringkasan dan detail pesanan bisa dibuka dari ponsel. Pelanggan mengecek status cuciannya sendiri di `/lacak`, tanpa login.
+Semua halaman menyesuaikan layar ponsel, dengan menu cepat di bawah. Pelanggan mengecek status cuciannya sendiri di `/lacak`, tanpa login.
 
 ![Ringkasan, detail pesanan, dan halaman lacak di ponsel](docs/images/ponsel.png)
+
+### Tema gelap
+
+Tema mengikuti pengaturan perangkat dan bisa diganti dari tombol di kanan atas.
+
+![Ringkasan dengan tema gelap](docs/images/tema-gelap.png)
 
 ### Persediaan
 
@@ -55,15 +65,17 @@ Catat pengeluaran, tutup kasir setiap hari, lalu bandingkan penerimaan dengan pe
 
 | Modul | Yang bisa dilakukan |
 | --- | --- |
-| **Pesanan** | Terima cucian per kg/pcs/pasang, hitung total dengan biaya express/antar dan diskon, majukan status satu tahap, catat pembayaran penuh/sebagian, batalkan dengan alasan, catat refund, cetak nota, cari dan filter |
+| **Pesanan** | Terima cucian per kg/pcs/pasang, daftarkan pelanggan baru dan catat uang muka di formulir yang sama, hitung total dengan biaya express/antar dan diskon, majukan status satu tahap, catat pembayaran penuh/sebagian, batalkan dengan alasan, catat refund, cetak nota 80 mm, cari dan filter |
+| **Papan produksi** | Pesanan aktif per tahap, penanda terlambat, dan tombol ke tahap berikutnya |
 | **Pelanggan** | Data kontak dengan dedup nomor per cabang, riwayat transaksi, impor/ekspor CSV |
 | **Layanan** | Katalog harga per satuan, durasi pengerjaan, aktif/nonaktif; harga di-snapshot ke pesanan agar nota lama tidak berubah |
 | **Persediaan** | Bahan operasional, ledger mutasi (saldo awal, pembelian, pemakaian, penyesuaian), peringatan stok menipis |
 | **Resep** | Pemakaian bahan otomatis per layanan dan tahap; stok ditahan bila tidak cukup |
 | **Keuangan** | Pengeluaran operasional, tutup kasir harian, rekonsiliasi mutasi transfer/QRIS dari CSV |
 | **Transfer cabang** | Pindahkan pesanan beserta pembayaran, refund, dan riwayat ke cabang lain |
-| **Notifikasi** | Catat pesan WhatsApp yang dikirim ke pelanggan, tandai terkirim |
-| **Laporan** | Rentang tanggal ≤366 hari, perbandingan periode sebelumnya, penerimaan per metode, rekap lintas cabang |
+| **Notifikasi** | Buka WhatsApp dengan pesan status yang sudah terisi, simpan riwayatnya, tandai terkirim |
+| **Laporan** | Rentang tanggal ≤366 hari, perbandingan periode sebelumnya, grafik penerimaan, layanan terlaris, pelanggan teratas, refund, rekap lintas cabang |
+| **Pengaturan** | Profil usaha, zona waktu, tambah dan pindah cabang, peran staf, ganti kata sandi |
 | **Audit log** | Jejak aksi penting: status pesanan, pemakaian bahan, transfer, impor, rekonsiliasi, backup |
 | **Backup** | Ekspor dan pulihkan data operasional cabang dalam JSON (transaksional) |
 | **Lisensi Pro** | Verifikasi kode aktivasi `LOS1.…` dengan tanda tangan Ed25519 |
@@ -117,6 +129,8 @@ npm run dev          # server + Vite dev server bersamaan
 | `cargo run -- migrate:fresh --force` | Reset database + migrasi ulang |
 | `cargo run -- serve --port 8002` | Jalankan server |
 | `cargo test --offline --test domain` | Test aturan domain |
+| `cargo test --offline --test features` | Test fitur (butuh PostgreSQL) |
+| `npm run check` | Cek format dan lint frontend |
 | `cargo check` | Cek kompilasi |
 | `npx tsc --noEmit` | Cek tipe TypeScript |
 | `npm run build` | Build aset Vite |
@@ -131,10 +145,10 @@ Modular monolith: satu proses Rust melayani halaman Inertia dan API, dengan Post
 | --- | --- |
 | `src/routes` | Definisi rute web dan API |
 | `src/http/handlers` | Handler per modul: validasi input, cek izin, panggil aksi, kembalikan halaman Inertia |
-| `src/http/middleware` | `HandleInertiaRequests` (props bersama), `ensure_owner` |
+| `src/http/middleware` | `HandleInertiaRequests` (props bersama), `ensure_active` (akun nonaktif dikeluarkan) |
 | `src/models` | Model tabel + enum domain (`OrderStatus`, `OrderUnit`, `PaymentMethod`, …) |
 | `src/actions` | Logika lintas modul: audit, persediaan (resep), CSV, impor, rekonsiliasi, backup, lisensi |
-| `resources/js` | Halaman Inertia + komponen UI compact (token TypeUI) |
+| `resources/js` | Halaman Inertia + komponen UI |
 | `database/migrations` | Migrasi Rust: 22 tabel `laundry_*` + sessions/cache/jobs |
 
 ## Alur utama
@@ -155,7 +169,7 @@ Resep diatur pemilik per layanan dan tahap. Saat status maju ke tahap yang punya
 
 ![Alur lacak publik](docs/flowcharts/alur-lacak-publik.svg)
 
-Halaman `/lacak` tidak butuh login. Pelanggan memasukkan kode pesanan; yang tampil hanya status, layanan, dan estimasi selesai.
+Halaman `/lacak` tidak butuh login. Pelanggan memasukkan kode pesanan; yang tampil hanya status, waktu tiap tahap, layanan, nama cabang, dan estimasi selesai.
 
 ## Teknologi
 
@@ -163,10 +177,10 @@ Halaman `/lacak` tidak butuh login. Pelanggan memasukkan kode pesanan; yang tamp
 | --- | --- |
 | Backend | [`laravel-rust`](https://laravel.com/rust) 0.1.4 (routing, auth sesi, model, migrasi, validasi, Inertia) |
 | Frontend | Inertia + React 19 + TypeScript + Vite |
-| Styling | Tailwind CSS v4, token TypeUI: tema gelap default, aksen lime `#c5f36b`, kontrol 36px, tabel rapat |
+| Styling | Tailwind CSS v4 dengan tema terang dan gelap dari satu set variabel warna |
 | Database | PostgreSQL 17 (docker compose) |
 | Kriptografi | Ed25519 untuk lisensi, SHA-256 untuk hash berkas impor |
-| Test | `cargo test` untuk aturan domain |
+| Test | `cargo test` untuk aturan domain dan alur fitur |
 
 ## Struktur proyek
 
@@ -179,7 +193,7 @@ laundry/
 │   ├── models/              model + enum domain
 │   ├── http/
 │   │   ├── handlers/        handler per modul (orders, customers, services, …)
-│   │   └── middleware/      HandleInertiaRequests, ensure_owner
+│   │   └── middleware/      HandleInertiaRequests, ensure_active
 │   ├── routes/              web.rs, api.rs
 │   ├── actions/             audit, persediaan, csv, impor, rekonsiliasi, backup, lisensi
 │   ├── config/              database, cors, services
@@ -189,14 +203,16 @@ laundry/
 │   └── seeders/
 ├── resources/
 │   ├── js/                  halaman Inertia, layout, komponen UI, tipe
-│   ├── css/app.css          token TypeUI (dark default, aksen lime)
+│   ├── css/app.css          warna tema terang dan gelap
 │   └── views/app.html       template Inertia
 ├── public/
 │   └── build/               hasil build Vite
 ├── docs/
 │   ├── images/              tangkapan layar README
 │   └── flowcharts/          diagram arsitektur & alur
-├── tests/domain.rs          test aturan domain
+├── tests/
+│   ├── domain.rs            test aturan domain
+│   └── features.rs          test fitur lewat HTTP dan database
 ├── docker-compose.yml       PostgreSQL 17
 └── Cargo.toml
 ```
@@ -216,8 +232,9 @@ laundry/
 | Modul | Rute | Keterangan |
 | --- | --- | --- |
 | Auth | `/login`, `/register`, `/logout` | sesi + rate limit login |
-| Ringkasan | `/` | KPI, pesanan terbaru |
-| Pesanan | `/orders`, `/orders/new`, `/orders/{id}` | buat, filter, detail, riwayat status, pembayaran, batal, refund |
+| Ringkasan | `/` | KPI, tahap produksi, grafik 14 hari, jatuh tempo, stok menipis |
+| Pesanan | `/orders`, `/orders/new`, `/orders/{id}`, `/orders/{id}/print` | buat, filter, detail, riwayat status, pembayaran, batal, refund |
+| Papan produksi | `/orders/board` | pesanan aktif per tahap |
 | Impor/ekspor pesanan | `/orders/import`, `/orders/export` | CSV maks 100 baris, anti-duplikat per hash SHA-256 |
 | Pelanggan | `/customers`, `/customers/import`, `/customers/export` | dedup nomor telepon |
 | Layanan | `/services` | katalog harga + snapshot |
@@ -231,23 +248,26 @@ laundry/
 | Audit log | `/audit` | jejak aksi penting |
 | Backup | `/settings/backup` | ekspor/pulihkan JSON (transaksional) |
 | Lisensi Pro | `/license` | verifikasi Ed25519 kode `LOS1.…` |
-| Pengaturan | `/settings` | profil usaha, staf |
-| Lacak publik | `/lacak` | cek status pesanan tanpa login |
+| Pengaturan | `/settings` | profil usaha, cabang, staf, kata sandi |
+| Lacak publik | `/lacak` | cek status pesanan tanpa login, dibatasi 20 kali per menit |
+| Diagnosa | `/diag?token=…` | hanya aktif bila `DIAG_TOKEN` (minimal 16 karakter) diisi |
 
 ## Pengujian
 
 ```bash
 cargo test --offline --test domain
+cargo test --offline --test features
 ```
 
-Menguji aturan domain: transisi status satu tahap, status terminal, perhitungan total dengan pembulatan, batas diskon, status pembayaran, dan label berbahasa Indonesia.
+`features` menjalankan 16 alur lewat HTTP dan PostgreSQL, antara lain pesanan dengan uang muka, refund, isolasi antar usaha, stok desimal, dan halaman lacak. Tiap test memakai database sementara yang dibuat dari `DATABASE_URL`.
+
+`domain` menguji aturan domain: transisi status satu tahap, status terminal, perhitungan total dengan pembulatan, batas diskon, status pembayaran, dan label berbahasa Indonesia.
 
 ## Batas saat ini
 
-- **Zona waktu** laporan tetap `Asia/Makassar` (WITA), belum mengikuti zona tiap cabang.
-- **WhatsApp** hanya dicatat riwayatnya; pesannya dikirim sendiri oleh staf.
+- **WhatsApp** dibuka dengan pesan yang sudah terisi, tetapi staf yang menekan kirim. Aplikasi tidak bisa tahu apakah pesan sudah sampai.
 - **Transfer dan QRIS** dicatat manual, lalu bisa dicocokkan dengan mutasi bank dari CSV. Tidak ada gateway pembayaran.
-- **Rekonsiliasi** belum menyarankan pasangan pembayaran secara otomatis.
+- **Rekonsiliasi** menampilkan pembayaran dengan nominal dan metode yang sama, tetapi pasangannya tetap dipilih oleh staf.
 - **Versi lama** (Next.js) ada di riwayat repo sebelum commit `7284642`.
 
 ## Lisensi

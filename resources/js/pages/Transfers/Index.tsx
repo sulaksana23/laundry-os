@@ -1,4 +1,4 @@
-import { Card, CardHeader, EmptyState, formatDateTime } from '@/components/ui';
+import { Card, CardHeader, EmptyState, formatDateTime, orderCode } from '@/components/ui';
 import AppLayout from '@/layouts/AppLayout';
 
 type Branch = { id: string; name: string };
@@ -21,9 +21,9 @@ export default function TransfersIndex({ branches, transfers, current_branch }: 
     const branchName = (id: string) => branches.find((branch) => branch.id === id)?.name ?? id;
 
     return (
-        <AppLayout title="Transfer cabang" description="Riwayat pemindahan pesanan antar cabang">
+        <AppLayout title="Transfer Cabang" description="Riwayat pemindahan pesanan antar cabang">
             <Card>
-                <CardHeader title="Riwayat transfer" description={`Cabang aktif: ${branchName(current_branch)}`} />
+                <CardHeader title="Riwayat Transfer" description={`Cabang aktif: ${branchName(current_branch)}`} />
                 {transfers.length === 0 ? (
                     <EmptyState
                         title="Belum ada transfer"
@@ -31,24 +31,26 @@ export default function TransfersIndex({ branches, transfers, current_branch }: 
                     />
                 ) : (
                     <div className="overflow-x-auto">
-                        <table className="w-full text-[12px]">
-                            <thead className="bg-surface-raised text-left text-[11px] text-muted">
+                        <table className="w-full text-[13px]">
+                            <thead className="bg-surface-raised text-left text-[12px] text-muted">
                                 <tr>
-                                    <th className="px-2.5 py-1 font-medium">Pesanan</th>
-                                    <th className="px-2.5 py-1 font-medium">Dari</th>
-                                    <th className="px-2.5 py-1 font-medium">Ke</th>
-                                    <th className="px-2.5 py-1 font-medium">Catatan</th>
-                                    <th className="px-2.5 py-1 font-medium">Waktu</th>
+                                    <th className="px-4 py-2.5 font-medium">Pesanan</th>
+                                    <th className="px-4 py-2.5 font-medium">Dari</th>
+                                    <th className="px-4 py-2.5 font-medium">Ke</th>
+                                    <th className="px-4 py-2.5 font-medium">Catatan</th>
+                                    <th className="px-4 py-2.5 font-medium">Waktu</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 {transfers.map((transfer) => (
                                     <tr key={transfer.id} className="border-t border-border hover:bg-surface-hover">
-                                        <td className="px-2.5 py-1">{transfer.order_id}</td>
-                                        <td className="px-2.5 py-1 text-muted">{branchName(transfer.from_branch_id)}</td>
-                                        <td className="px-2.5 py-1">{branchName(transfer.to_branch_id)}</td>
-                                        <td className="px-2.5 py-1 text-muted">{transfer.note || '—'}</td>
-                                        <td className="px-2.5 py-1 whitespace-nowrap text-muted">
+                                        <td className="px-4 py-2.5">{orderCode(transfer.order_id)}</td>
+                                        <td className="px-4 py-2.5 text-muted">
+                                            {branchName(transfer.from_branch_id)}
+                                        </td>
+                                        <td className="px-4 py-2.5">{branchName(transfer.to_branch_id)}</td>
+                                        <td className="px-4 py-2.5 text-muted">{transfer.note || '—'}</td>
+                                        <td className="px-4 py-2.5 whitespace-nowrap text-muted">
                                             {formatDateTime(transfer.created_at)}
                                         </td>
                                     </tr>

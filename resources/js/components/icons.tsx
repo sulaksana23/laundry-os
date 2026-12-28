@@ -23,7 +23,12 @@ export type IconName =
     | 'check'
     | 'alert'
     | 'clock'
-    | 'chevronRight';
+    | 'chevronRight'
+    | 'board'
+    | 'sun'
+    | 'moon'
+    | 'printer'
+    | 'chat';
 
 const paths: Record<IconName, string> = {
     home: 'M3 10.5 12 3l9 7.5M5.25 9.75V20a1 1 0 0 0 1 1h11.5a1 1 0 0 0 1-1V9.75',
@@ -50,6 +55,11 @@ const paths: Record<IconName, string> = {
     alert: 'M12 4 2.5 20h19L12 4Zm0 6v4m0 3h.01',
     clock: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Zm0-13v5l3 2',
     chevronRight: 'M9 6l6 6-6 6',
+    board: 'M4 4h4v16H4V4Zm6 0h4v10h-4V4Zm6 0h4v13h-4V4Z',
+    sun: 'M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm0-14v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4',
+    moon: 'M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z',
+    printer: 'M7 8V3h10v5M7 17H4V9h16v8h-3M7 14h10v7H7v-7Z',
+    chat: 'M4 20l1.3-4A8 8 0 1 1 8.5 19L4 20Z',
 };
 
 export function Icon({

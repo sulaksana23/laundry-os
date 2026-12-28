@@ -31,15 +31,15 @@ export default function SettingsLicense({ license, status }: Props) {
             title="Lisensi Pro"
             description="Aktivasi fitur Pro untuk cabang ini"
             actions={
-                <Link href="/settings" className="text-[12px] text-muted hover:text-foreground">
+                <Link href="/settings" className="text-[13px] text-muted hover:text-foreground">
                     ← Kembali
                 </Link>
             }
         >
-            <div className="grid gap-3 md:grid-cols-2">
+            <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
                 <Card>
-                    <CardHeader title="Status lisensi" />
-                    <div className="flex flex-col gap-2 p-3 text-[12px]">
+                    <CardHeader title="Status Lisensi" />
+                    <div className="flex flex-col gap-2 p-4 text-[13px]">
                         <p className={status.active ? 'text-success' : 'text-warning'}>
                             {status.active ? 'Pro aktif' : 'Belum aktif'}
                         </p>
@@ -61,14 +61,14 @@ export default function SettingsLicense({ license, status }: Props) {
                         )}
                         {!status.active && status.reason && <p className="text-muted">{status.reason}</p>}
                         {license && (
-                            <p className="break-all text-[11px] text-muted">Kunci tersimpan: {license.license_key}</p>
+                            <p className="break-all text-[12px] text-muted">Kunci tersimpan: {license.license_key}</p>
                         )}
                     </div>
                 </Card>
 
                 <Card>
                     <CardHeader title="Aktivasi" description="Tempel kode aktivasi LOS1.…" />
-                    <Form action="/license" method="post" className="flex flex-col gap-3 p-3">
+                    <Form action="/license" method="post" className="flex flex-col gap-3.5 p-4">
                         {({ errors, processing }) => (
                             <>
                                 <Field label="Kode aktivasi" name="license_key" error={errors.license_key}>
@@ -77,7 +77,7 @@ export default function SettingsLicense({ license, status }: Props) {
                                         name="license_key"
                                         rows={3}
                                         required
-                                        className={`${inputClass} h-auto py-1.5 font-mono text-[12px]`}
+                                        className={`${inputClass} h-auto py-1.5 font-mono text-[13px]`}
                                     />
                                 </Field>
                                 <Button type="submit" loading={processing} className="self-start">

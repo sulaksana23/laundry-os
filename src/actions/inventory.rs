@@ -1,7 +1,6 @@
 use laravel::model::create;
 use laravel::model::update;
 use laravel::numeric::Decimal;
-use laravel::prelude::*;
 use serde_json::json;
 
 use crate::models::{

@@ -1,7 +1,17 @@
 import { Form, Link, router } from '@inertiajs/react';
 import { useState } from 'react';
 
-import { Button, Card, CardHeader, EmptyState, Field, Pagination, formatDate, inputClass } from '@/components/ui';
+import {
+    Button,
+    ButtonLink,
+    Card,
+    CardHeader,
+    EmptyState,
+    Field,
+    Pagination,
+    formatDate,
+    inputClass,
+} from '@/components/ui';
 import AppLayout from '@/layouts/AppLayout';
 import type { Customer, Paginated } from '@/types';
 
@@ -15,15 +25,31 @@ export default function CustomersIndex({ customers, filters }: Props) {
 
     return (
         <AppLayout title="Pelanggan" description="Data pelanggan cabang">
-            <div className="grid gap-3 md:grid-cols-3">
-                <Card className="md:col-span-2">
-                    <CardHeader title="Daftar pelanggan" />
+            <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-3">
+                <Card className="lg:col-span-2">
+                    <CardHeader
+                        title="Daftar Pelanggan"
+                        description={`${customers.total ?? customers.data.length} pelanggan`}
+                        actions={
+                            <div className="flex gap-2">
+                                <ButtonLink href="/customers/import" variant="secondary">
+                                    Impor
+                                </ButtonLink>
+                                <a
+                                    href="/customers/export"
+                                    className="inline-flex h-9 items-center rounded-xl border border-border bg-surface-raised px-3.5 text-[13px] font-semibold hover:bg-surface-hover"
+                                >
+                                    Ekspor
+                                </a>
+                            </div>
+                        }
+                    />
                     <form
                         onSubmit={(event) => {
                             event.preventDefault();
                             router.get('/customers', { search }, { preserveState: true, replace: true });
                         }}
-                        className="border-b border-border p-2"
+                        className="border-b border-border p-4"
                     >
                         <input
                             type="search"
@@ -36,21 +62,24 @@ export default function CustomersIndex({ customers, filters }: Props) {
                     </form>
 
                     {customers.data.length === 0 ? (
-                        <EmptyState title="Belum ada pelanggan" description="Tambahkan pelanggan lewat formulir di samping." />
+                        <EmptyState
+                            title="Belum ada pelanggan"
+                            description="Tambahkan pelanggan lewat formulir di samping."
+                        />
                     ) : (
                         <div className="overflow-x-auto">
-                            <table className="w-full text-[12px]">
-                                <thead className="bg-surface-raised text-left text-[11px] text-muted">
+                            <table className="w-full text-[13px]">
+                                <thead className="bg-surface-raised text-left text-[12px] text-muted">
                                     <tr>
-                                        <th className="px-2.5 py-1 font-medium">Nama</th>
-                                        <th className="px-2.5 py-1 font-medium">Telepon</th>
-                                        <th className="px-2.5 py-1 font-medium">Terdaftar</th>
+                                        <th className="px-4 py-2.5 font-medium">Nama</th>
+                                        <th className="px-4 py-2.5 font-medium">Telepon</th>
+                                        <th className="px-4 py-2.5 font-medium">Terdaftar</th>
                                     </tr>
                                 </thead>
                                 <tbody>
                                     {customers.data.map((customer) => (
                                         <tr key={customer.id} className="border-t border-border hover:bg-surface-hover">
-                                            <td className="px-2.5 py-1">
+                                            <td className="px-4 py-2.5">
                                                 <Link
                                                     href={`/customers/${customer.id}`}
                                                     className="text-accent hover:underline"
@@ -58,8 +87,10 @@ export default function CustomersIndex({ customers, filters }: Props) {
                                                     {customer.name}
                                                 </Link>
                                             </td>
-                                            <td className="px-2.5 py-1 tabular-nums">{customer.phone}</td>
-                                            <td className="px-2.5 py-1 text-muted">{formatDate(customer.created_at)}</td>
+                                            <td className="px-4 py-2.5 tabular-nums">{customer.phone}</td>
+                                            <td className="px-4 py-2.5 text-muted">
+                                                {formatDate(customer.created_at)}
+                                            </td>
                                         </tr>
                                     ))}
                                 </tbody>
@@ -71,8 +102,8 @@ export default function CustomersIndex({ customers, filters }: Props) {
                 </Card>
 
                 <Card>
-                    <CardHeader title="Tambah pelanggan" />
-                    <Form action="/customers" method="post" resetOnSuccess className="flex flex-col gap-3 p-3">
+                    <CardHeader title="Tambah Pelanggan" />
+                    <Form action="/customers" method="post" resetOnSuccess className="flex flex-col gap-3.5 p-4">
                         {({ errors, processing }) => (
                             <>
                                 <Field label="Nama" name="name" error={errors.name}>

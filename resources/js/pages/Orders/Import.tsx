@@ -9,18 +9,18 @@ type Props = { services: Service[] };
 export default function OrdersImport({ services }: Props) {
     return (
         <AppLayout
-            title="Impor pesanan"
+            title="Impor Pesanan"
             description="Tempel CSV pesanan untuk menambah banyak pesanan sekaligus"
             actions={
-                <Link href="/orders" className="text-[12px] text-muted hover:text-foreground">
+                <Link href="/orders" className="text-[13px] text-muted hover:text-foreground">
                     ← Kembali
                 </Link>
             }
         >
-            <div className="grid gap-3 md:grid-cols-3">
-                <Card className="md:col-span-2">
+            <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-3">
+                <Card className="lg:col-span-2">
                     <CardHeader title="Tempel CSV" description="Maksimal 100 baris per impor" />
-                    <Form action="/orders/import" method="post" className="flex flex-col gap-3 p-3">
+                    <Form action="/orders/import" method="post" className="flex flex-col gap-3.5 p-4">
                         {({ errors, processing }) => (
                             <>
                                 <Field label="Isi CSV" name="csv" error={errors.csv}>
@@ -29,8 +29,10 @@ export default function OrdersImport({ services }: Props) {
                                         name="csv"
                                         rows={12}
                                         required
-                                        placeholder={'nama,no_hp,layanan,jumlah,target_selesai\nMade Arya,081200000001,Cuci + Setrika,2.5,2026-12-22'}
-                                        className={`${inputClass} h-auto py-1.5 font-mono text-[12px]`}
+                                        placeholder={
+                                            'nama,no_hp,layanan,jumlah,target_selesai\nMade Arya,081200000001,Cuci + Setrika,2.5,2026-12-22'
+                                        }
+                                        className={`${inputClass} h-auto py-1.5 font-mono text-[13px]`}
                                     />
                                 </Field>
                                 <Button type="submit" loading={processing} className="self-start">
@@ -42,11 +44,10 @@ export default function OrdersImport({ services }: Props) {
                 </Card>
 
                 <Card>
-                    <CardHeader title="Format kolom" />
-                    <div className="flex flex-col gap-2 p-3 text-[12px] text-muted">
+                    <CardHeader title="Format Kolom" />
+                    <div className="flex flex-col gap-2 p-4 text-[13px] text-muted">
                         <p>
-                            <span className="text-foreground">Wajib:</span> nama, no_hp, layanan, jumlah,
-                            target_selesai
+                            <span className="text-foreground">Wajib:</span> nama, no_hp, layanan, jumlah, target_selesai
                         </p>
                         <p>
                             <span className="text-foreground">Opsional:</span> biaya_express, biaya_antar, diskon,

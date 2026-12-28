@@ -41,9 +41,14 @@ pub async fn index(
         .get()
         .await?;
 
+    let customer = crate::models::Customer::query()
+        .filter(crate::models::Customer::id.eq(order.customer_id))
+        .first()
+        .await?;
+
     Ok(inertia::render(
         "Notifications/Index",
-        props! { order, notifications },
+        props! { order, notifications, customer },
     ))
 }
 
@@ -72,7 +77,7 @@ pub async fn store(
         recipient_phone: input.recipient_phone,
         message: input.message.chars().take(1000).collect::<String>(),
         actor_id: Some(user.id.clone()),
-        sent_at: None::<laravel::time::Timestamp>,
+        sent_at: input.mark_sent.then(|| laravel::now().timestamp()),
     })
     .await?;
 
@@ -88,7 +93,7 @@ pub async fn store(
 
     inertia::flash("toast", "Catatan notifikasi disimpan.")?;
 
-    Ok(redirect!(index, order))
+    Ok(Redirect::back())
 }
 
 pub async fn update(
@@ -101,7 +106,11 @@ pub async fn update(
         laravel::abort!(404);
     }
 
-    update!(notification { status: input.status }).await?;
+    let sent_at = match input.status {
+        NotificationStatus::Sent => Some(laravel::now().timestamp()),
+        _ => notification.sent_at,
+    };
+    update!(notification { status: input.status, sent_at }).await?;
 
     inertia::flash("toast", "Status notifikasi diperbarui.")?;
 

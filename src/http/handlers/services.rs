@@ -30,6 +30,27 @@ fn default_active() -> bool {
     true
 }
 
+async fn check(user: &User, input: &StoreService, except: Option<&str>) -> laravel::Result<()> {
+    if input.price_per_unit < 0 {
+        laravel::validation::invalid!(price_per_unit => "Harga tidak boleh negatif.");
+    }
+
+    if input.duration_minutes < 1 || input.duration_minutes > 43200 {
+        laravel::validation::invalid!(duration_minutes => "Durasi harus antara 1 dan 43200 menit.");
+    }
+
+    let same_name = Service::query()
+        .filter(Service::branch_id.eq(user.branch_id.clone()))
+        .filter(Service::name.eq(input.name.trim().to_owned()))
+        .first()
+        .await?;
+    if same_name.is_some_and(|service| Some(service.id.as_str()) != except) {
+        laravel::validation::invalid!(name => "Layanan dengan nama ini sudah ada.");
+    }
+
+    Ok(())
+}
+
 pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<Page> {
     let services = Service::query()
         .filter(Service::branch_id.eq(user.branch_id))
@@ -44,13 +65,7 @@ pub async fn store(
     Authenticated(user): Authenticated<User>,
     Valid(input): Valid<StoreService>,
 ) -> laravel::Result<Redirect> {
-    if input.price_per_unit < 0 {
-        laravel::validation::invalid!(price_per_unit => "Harga tidak boleh negatif.");
-    }
-
-    if input.duration_minutes < 1 || input.duration_minutes > 43200 {
-        laravel::validation::invalid!(duration_minutes => "Durasi harus antara 1 dan 43200 menit.");
-    }
+    check(&user, &input, None).await?;
 
     create!(Service {
         id: format!("svc-{}", laravel::str::uuid().simple()),
@@ -78,6 +93,7 @@ pub async fn update(
         laravel::abort!(404);
     }
 
+    check(&user, &input, Some(&service.id)).await?;
     let name = input.name.trim().to_owned();
 
     update!(service {

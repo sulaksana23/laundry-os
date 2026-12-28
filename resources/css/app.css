@@ -7,16 +7,34 @@
 @source not '../../target';
 
 :root {
+    color-scheme: light;
+    --background: #f4f6f2;
+    --surface: #ffffff;
+    --surface-raised: #f6f8f4;
+    --surface-hover: #eef2ea;
+    --border: #dfe5da;
+    --foreground: #17201a;
+    --muted: #5d6a60;
+    --accent: #3f6f1c;
+    --accent-foreground: #ffffff;
+    --accent-soft: #e6f3d3;
+    --success: #1c7440;
+    --warning: #8f5a00;
+    --danger: #b3261e;
+}
+
+:root[data-theme='dark'] {
     color-scheme: dark;
-    --background: #101211;
-    --surface: #171a18;
-    --surface-raised: #1d211e;
-    --surface-hover: #242925;
-    --border: #2b312d;
+    --background: #0f1211;
+    --surface: #171b19;
+    --surface-raised: #1d2220;
+    --surface-hover: #252b28;
+    --border: #2c3430;
     --foreground: #f1f4f1;
-    --muted: #929c94;
+    --muted: #9ba69e;
     --accent: #c5f36b;
     --accent-foreground: #16200b;
+    --accent-soft: #28351a;
     --success: #a5e6b5;
     --warning: #f4d58b;
     --danger: #f1a3a3;
@@ -31,6 +49,7 @@
     --color-foreground: var(--foreground);
     --color-muted: var(--muted);
     --color-accent: var(--accent);
+    --color-accent-soft: var(--accent-soft);
     --color-accent-foreground: var(--accent-foreground);
     --color-success: var(--success);
     --color-warning: var(--warning);
@@ -38,8 +57,17 @@
     --font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
 }
 
-* {
-    border-color: var(--border);
+@layer base {
+    * {
+        border-color: var(--border);
+    }
+
+    button,
+    input,
+    select,
+    textarea {
+        font: inherit;
+    }
 }
 
 html {
@@ -52,20 +80,13 @@ body {
     background: var(--background);
     color: var(--foreground);
     font-family: var(--font-sans);
-    font-size: 13px;
-    line-height: 1.45;
+    font-size: 14px;
+    line-height: 1.5;
     -webkit-font-smoothing: antialiased;
 }
 
-button,
-input,
-select,
-textarea {
-    font: inherit;
-}
-
 ::selection {
-    background: rgba(197, 243, 107, 0.28);
+    background: color-mix(in srgb, var(--accent) 28%, transparent);
 }
 
 :focus-visible {
@@ -80,17 +101,31 @@ textarea {
 
 ::-webkit-scrollbar-thumb {
     border-radius: 999px;
-    background: #343b36;
+    background: var(--border);
 }
 
 ::-webkit-scrollbar-track {
     background: transparent;
 }
 
+@keyframes toast-in {
+    from {
+        opacity: 0;
+        transform: translateY(8px);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    * {
+        animation: none !important;
+        transition: none !important;
+    }
+}
+
 @media print {
     @page {
-        size: A4;
-        margin: 12mm;
+        size: 80mm auto;
+        margin: 4mm;
     }
 
     html,

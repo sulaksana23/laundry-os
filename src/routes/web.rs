@@ -1,6 +1,7 @@
 use laravel::auth::{Authenticate, RedirectIfAuthenticated};
 use laravel::prelude::*;
 
+use crate::http::middleware::ensure_active;
 use crate::http::handlers::{
     audit, backup, customer_import, customers, dashboard, diag, finance, inventory, lacak, license, notifications,
     order_import, orders, recipes, reconciliation, reports, services, sessions, settings, transfers,
@@ -19,7 +20,7 @@ pub fn routes(route: &mut Router) {
     route.get("/lacak", lacak::show);
     route.post("/lacak", lacak::track);
 
-    route.middleware(Authenticate).group(|route| {
+    route.middleware((Authenticate, ensure_active)).group(|route| {
         route.post("/logout", sessions::destroy);
 
         route.get("/", dashboard::show);
@@ -37,8 +38,10 @@ pub fn routes(route: &mut Router) {
 
         route.get("/orders", orders::index);
         route.get("/orders/new", orders::create);
+        route.get("/orders/board", orders::board);
         route.post("/orders", orders::store);
         route.get("/orders/{order}", orders::show);
+        route.get("/orders/{order}/print", orders::print);
         route.post("/orders/{order}/status", orders::advance);
         route.post("/orders/{order}/payments", orders::record_payment);
         route.post("/orders/{order}/cancel", orders::cancel);
@@ -54,13 +57,13 @@ pub fn routes(route: &mut Router) {
 
         route.get("/inventory", inventory::index);
         route.post("/inventory", inventory::store);
-        route.post("/inventory/{item}/movements", inventory::record_movement);
+        route.post("/inventory/{inventory_item}/movements", inventory::record_movement);
 
         route.get("/finance", finance::index);
         route.get("/finance/reconciliation", reconciliation::index);
         route.post("/finance/reconciliation", reconciliation::store);
-        route.post("/finance/reconciliation/{row}/match", reconciliation::match_row);
-        route.post("/finance/reconciliation/{row}/ignore", reconciliation::ignore_row);
+        route.post("/finance/reconciliation/{reconciliation_row}/match", reconciliation::match_row);
+        route.post("/finance/reconciliation/{reconciliation_row}/ignore", reconciliation::ignore_row);
         route.post("/finance/expenses", finance::store_expense);
         route.post("/finance/cash-closing", finance::close_cash);
 
@@ -69,7 +72,7 @@ pub fn routes(route: &mut Router) {
 
         route.get("/orders/{order}/notifications", notifications::index);
         route.post("/orders/{order}/notifications", notifications::store);
-        route.post("/orders/{order}/notifications/{notification}", notifications::update);
+        route.post("/orders/{order}/notifications/{order_notification}", notifications::update);
 
         route.get("/transfers", transfers::index);
         route.post("/orders/{order}/transfer", transfers::store);
@@ -89,8 +92,9 @@ pub fn routes(route: &mut Router) {
         route.get("/settings", settings::index);
         route.post("/settings/profile", settings::update_profile);
         route.post("/settings/staff", settings::store_staff);
-        route.post("/settings/staff/{staff}", settings::update_staff);
+        route.post("/settings/staff/{user}", settings::update_staff);
         route.post("/settings/branch", settings::switch_branch);
-        route.post("/settings/branch-access", settings::grant_branch_access);
+        route.post("/settings/branches", settings::store_branch);
+        route.post("/settings/password", settings::update_password);
     });
 }

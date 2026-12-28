@@ -55,6 +55,33 @@ pub async fn store(
         laravel::validation::invalid!(quantity_per_service_unit => "Jumlah per satuan harus lebih dari 0.");
     }
 
+    let own_service = Service::query()
+        .filter(Service::id.eq(input.service_id.clone()))
+        .filter(Service::branch_id.eq(user.branch_id.clone()))
+        .exists()
+        .await?;
+    if !own_service {
+        laravel::validation::invalid!(service_id => "Layanan tidak ditemukan di cabang ini.");
+    }
+    let own_item = InventoryItem::query()
+        .filter(InventoryItem::id.eq(input.item_id))
+        .filter(InventoryItem::branch_id.eq(user.branch_id.clone()))
+        .exists()
+        .await?;
+    if !own_item {
+        laravel::validation::invalid!(item_id => "Bahan tidak ditemukan di cabang ini.");
+    }
+    let duplicate = ServiceInventoryRecipe::query()
+        .filter(ServiceInventoryRecipe::branch_id.eq(user.branch_id.clone()))
+        .filter(ServiceInventoryRecipe::service_id.eq(input.service_id.clone()))
+        .filter(ServiceInventoryRecipe::item_id.eq(input.item_id))
+        .filter(ServiceInventoryRecipe::consume_at_status.eq(input.consume_at_status))
+        .exists()
+        .await?;
+    if duplicate {
+        laravel::validation::invalid!(item_id => "Resep bahan ini untuk tahap tersebut sudah ada.");
+    }
+
     let service_id = input.service_id.clone();
 
     create!(ServiceInventoryRecipe {

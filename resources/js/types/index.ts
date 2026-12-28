@@ -1,11 +1,4 @@
-export type OrderStatus =
-    | 'received'
-    | 'washing'
-    | 'drying'
-    | 'ironing'
-    | 'ready'
-    | 'completed'
-    | 'cancelled';
+export type OrderStatus = 'received' | 'washing' | 'drying' | 'ironing' | 'ready' | 'completed' | 'cancelled';
 
 export type PaymentStatus = 'paid' | 'partial' | 'unpaid';
 export type OrderUnit = 'kg' | 'pcs' | 'pasang';
@@ -96,6 +89,7 @@ export interface CashClosing {
 
 export interface Payment {
     id: string;
+    order_id: string;
     amount: number;
     method: PaymentMethod;
     received_at: string;
@@ -127,4 +121,30 @@ export interface SharedProps {
     auth: { user: User | null };
     status?: string | null;
     [key: string]: unknown;
+}
+
+/** Nama dan nomor pelanggan, dikunci dengan id pelanggannya. */
+export type CustomerNames = Record<string, { name: string; phone: string }>;
+
+export interface Refund {
+    id: string;
+    amount: number;
+    reason: string;
+    method: PaymentMethod;
+    created_at: string;
+}
+
+export interface Branch {
+    id: string;
+    name: string;
+    timezone: string;
+    phone: string | null;
+    email: string | null;
+    address: string | null;
+}
+
+export interface Ranked {
+    name: string;
+    orders: number;
+    total: number;
 }

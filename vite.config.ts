@@ -15,6 +15,12 @@ export default defineConfig({
         react(),
         tailwindcss(),
     ]),
+    fmt: {
+        tabWidth: 4,
+        singleQuote: true,
+        printWidth: 120,
+        ignorePatterns: ['*.md', '*.json', '*.yml', 'docs/**', 'resources/views/**'],
+    },
     server: {
         host: 'localhost',
         port: 5172,

@@ -1,110 +1,229 @@
-import { Form, Link } from '@inertiajs/react';
+import { Form, Link, router } from '@inertiajs/react';
 
+import { Icon } from '@/components/icons';
 import {
     Button,
+    ButtonLink,
     Card,
     CardHeader,
+    Field,
+    MethodSelect,
     OrderStatusBadge,
+    PaymentStatusBadge,
+    cn,
     formatDate,
     formatDateTime,
+    formatQty,
     formatRupiah,
     inputClass,
+    orderCode,
     orderStatusLabels,
+    paymentMethodLabels,
+    paymentStatus,
 } from '@/components/ui';
 import AppLayout from '@/layouts/AppLayout';
-import type { Order, OrderStatusHistoryEntry, Payment } from '@/types';
+import type { Customer, Order, OrderStatus, OrderStatusHistoryEntry, Payment, Refund } from '@/types';
 
 type Props = {
     order: Order;
     history: OrderStatusHistoryEntry[];
     payments: Payment[];
+    refunds: Refund[];
+    customer: Customer | null;
+    branch_name: string | null;
+    destinations: { id: string; name: string }[];
+    is_owner: boolean;
 };
 
-export default function OrderShow({ order, history, payments }: Props) {
+const flow: OrderStatus[] = ['received', 'washing', 'drying', 'ironing', 'ready', 'completed'];
+
+/** Nomor lokal 08… menjadi 628… seperti yang diminta wa.me. */
+function waNumber(phone: string) {
+    const digits = phone.replace(/\D/g, '');
+    if (digits.startsWith('62')) return digits;
+    return `62${digits.replace(/^0/, '')}`;
+}
+
+function Row({ label, children, strong }: { label: string; children: React.ReactNode; strong?: boolean }) {
+    return (
+        <div
+            className={cn(
+                'flex justify-between gap-3',
+                strong && 'border-t border-border pt-2.5 text-[15px] font-bold',
+            )}
+        >
+            <dt className={strong ? undefined : 'text-muted'}>{label}</dt>
+            <dd className="text-right tabular-nums">{children}</dd>
+        </div>
+    );
+}
+
+function Fold({ title, danger, children }: { title: string; danger?: boolean; children: React.ReactNode }) {
+    return (
+        <details className="group border-t border-border">
+            <summary
+                className={cn(
+                    'flex cursor-pointer list-none items-center justify-between px-4 py-3 text-[13px] font-medium',
+                    danger && 'text-danger',
+                )}
+            >
+                {title}
+                <Icon name="chevronRight" className="size-4 transition-transform group-open:rotate-90" />
+            </summary>
+            <div className="px-4 pb-4">{children}</div>
+        </details>
+    );
+}
+
+export default function OrderShow(props: Props) {
+    const { order, history, payments, refunds, customer, branch_name, destinations, is_owner } = props;
     const remaining = order.amount - order.paid_amount;
+    const refundable = order.paid_amount - refunds.reduce((sum, refund) => sum + refund.amount, 0);
+    const open = order.status !== 'completed' && order.status !== 'cancelled';
+    const step = flow.indexOf(order.status);
+    const next = open ? flow[step + 1] : undefined;
+
+    function whatsapp() {
+        if (!customer) return;
+        const message = [
+            `Halo ${customer.name},`,
+            order.status === 'ready'
+                ? `cucian Anda di ${branch_name ?? 'laundry kami'} sudah siap diambil.`
+                : `status cucian Anda di ${branch_name ?? 'laundry kami'}: ${orderStatusLabels[order.status]}.`,
+            `Nomor pesanan: ${order.id}`,
+            ...(open || order.status === 'completed'
+                ? [remaining > 0 ? `Sisa pembayaran: ${formatRupiah(remaining)}` : 'Pembayaran: lunas']
+                : []),
+            `Cek status: ${window.location.origin}/lacak`,
+        ].join('\n');
+
+        window.open(
+            `https://wa.me/${waNumber(customer.phone)}?text=${encodeURIComponent(message)}`,
+            '_blank',
+            'noopener',
+        );
+        // WhatsApp tidak memberi kabar balik, jadi catatannya menunggu ditandai terkirim oleh staf.
+        router.post(
+            `/orders/${order.id}/notifications`,
+            {
+                kind: order.status === 'ready' ? 'ready_for_pickup' : 'status_update',
+                message,
+                recipient_phone: customer.phone,
+            },
+            { preserveScroll: true },
+        );
+    }
 
     return (
         <AppLayout
-            title={`Pesanan ${order.id}`}
-            description={order.service_name_snapshot}
+            title={`Pesanan ${orderCode(order.id)}`}
+            heading={customer?.name ?? orderCode(order.id)}
+            description={orderCode(order.id)}
             actions={
-                <Link href="/orders" className="text-[12px] text-muted hover:text-foreground">
-                    ← Kembali
-                </Link>
+                <div className="flex flex-wrap gap-2">
+                    {customer && (
+                        <Button variant="secondary" onClick={whatsapp}>
+                            <Icon name="chat" className="size-4" />
+                            WhatsApp
+                        </Button>
+                    )}
+                    <ButtonLink href={`/orders/${order.id}/print`} variant="secondary">
+                        <Icon name="printer" className="size-4" />
+                        Nota
+                    </ButtonLink>
+                </div>
             }
         >
-            <div className="grid gap-3 md:grid-cols-3">
-                <div className="md:col-span-2 flex flex-col gap-3">
+            {order.status !== 'cancelled' && (
+                <Card className="mb-4">
+                    <ol className="grid grid-cols-6 gap-1 p-4">
+                        {flow.map((status, index) => (
+                            <li key={status} aria-current={index === step ? 'step' : undefined} className="min-w-0">
+                                <span
+                                    className={cn(
+                                        'block h-1.5 rounded-full',
+                                        index <= step ? 'bg-accent' : 'bg-surface-hover',
+                                    )}
+                                />
+                                <span
+                                    className={cn(
+                                        'mt-2 block text-[12px]',
+                                        index === step ? 'font-semibold text-accent' : 'max-sm:hidden text-muted',
+                                    )}
+                                >
+                                    {orderStatusLabels[status]}
+                                </span>
+                            </li>
+                        ))}
+                    </ol>
+                </Card>
+            )}
+
+            <div className="grid items-start gap-4 lg:grid-cols-3">
+                <div className="flex min-w-0 flex-col gap-4 lg:col-span-2">
                     <Card>
-                        <CardHeader title="Ringkasan pesanan" />
-                        <dl className="grid grid-cols-2 gap-x-4 gap-y-2 p-3 text-[12px]">
-                            <div>
-                                <dt className="text-[11px] text-muted">Status</dt>
-                                <dd className="mt-0.5">
-                                    <OrderStatusBadge status={order.status} />
-                                </dd>
-                            </div>
-                            <div>
-                                <dt className="text-[11px] text-muted">Jatuh tempo</dt>
-                                <dd>{formatDate(order.due_at)}</dd>
-                            </div>
-                            <div>
-                                <dt className="text-[11px] text-muted">Jumlah</dt>
-                                <dd className="tabular-nums">
-                                    {order.quantity} {order.unit}
-                                </dd>
-                            </div>
-                            <div>
-                                <dt className="text-[11px] text-muted">Harga satuan</dt>
-                                <dd className="tabular-nums">{formatRupiah(order.unit_price_snapshot)}</dd>
-                            </div>
-                            <div>
-                                <dt className="text-[11px] text-muted">Biaya express</dt>
-                                <dd className="tabular-nums">{formatRupiah(order.express_fee)}</dd>
-                            </div>
-                            <div>
-                                <dt className="text-[11px] text-muted">Biaya antar</dt>
-                                <dd className="tabular-nums">{formatRupiah(order.delivery_fee)}</dd>
-                            </div>
-                            <div>
-                                <dt className="text-[11px] text-muted">Diskon</dt>
-                                <dd className="tabular-nums">{formatRupiah(order.discount_amount)}</dd>
-                            </div>
-                            <div>
-                                <dt className="text-[11px] text-muted">Total</dt>
-                                <dd className="font-semibold tabular-nums">{formatRupiah(order.amount)}</dd>
-                            </div>
-                            <div>
-                                <dt className="text-[11px] text-muted">Dibayar</dt>
-                                <dd className="tabular-nums">{formatRupiah(order.paid_amount)}</dd>
-                            </div>
-                            <div>
-                                <dt className="text-[11px] text-muted">Sisa</dt>
-                                <dd className="tabular-nums">{formatRupiah(remaining)}</dd>
-                            </div>
+                        <CardHeader title="Rincian" actions={<OrderStatusBadge status={order.status} />} />
+                        <dl className="flex flex-col gap-2.5 p-4 text-[13px]">
+                            <Row label="Layanan">{order.service_name_snapshot}</Row>
+                            <Row
+                                label={`${formatQty(order.quantity)} ${order.unit} × ${formatRupiah(order.unit_price_snapshot)}`}
+                            >
+                                {formatRupiah(Number(order.quantity) * order.unit_price_snapshot)}
+                            </Row>
+                            {order.express_fee > 0 && <Row label="Express">{formatRupiah(order.express_fee)}</Row>}
+                            {order.delivery_fee > 0 && <Row label="Antar">{formatRupiah(order.delivery_fee)}</Row>}
+                            {order.discount_amount > 0 && (
+                                <Row label="Diskon">-{formatRupiah(order.discount_amount)}</Row>
+                            )}
+                            <Row label="Total" strong>
+                                {formatRupiah(order.amount)}
+                            </Row>
                         </dl>
                         {order.internal_note && (
-                            <div className="border-t border-border px-3 py-2 text-[12px]">
-                                <p className="text-[11px] text-muted">Catatan internal</p>
+                            <div className="border-t border-border bg-surface-raised px-4 py-3 text-[13px]">
+                                <p className="text-[12px] text-muted">Catatan internal</p>
                                 <p>{order.internal_note}</p>
                             </div>
                         )}
                     </Card>
 
                     <Card>
-                        <CardHeader title="Riwayat status" />
+                        <CardHeader title="Pelanggan & Jadwal" />
+                        <dl className="flex flex-col gap-2.5 p-4 text-[13px]">
+                            {customer && (
+                                <>
+                                    <Row label="Nama">
+                                        <Link
+                                            href={`/customers/${customer.id}`}
+                                            className="font-medium text-accent hover:underline"
+                                        >
+                                            {customer.name}
+                                        </Link>
+                                    </Row>
+                                    <Row label="Telepon">{customer.phone}</Row>
+                                </>
+                            )}
+                            <Row label="Diterima">{formatDateTime(order.received_at)}</Row>
+                            <Row label="Jatuh tempo">{formatDate(order.due_at)}</Row>
+                            {branch_name && <Row label="Cabang">{branch_name}</Row>}
+                        </dl>
+                        <Link
+                            href={`/orders/${order.id}/notifications`}
+                            className="block border-t border-border px-4 py-3 text-[13px] font-medium text-accent hover:bg-surface-hover"
+                        >
+                            Riwayat pesan ke pelanggan
+                        </Link>
+                    </Card>
+
+                    <Card>
+                        <CardHeader title="Riwayat Status" />
                         {history.length === 0 ? (
-                            <p className="p-3 text-[12px] text-muted">Belum ada riwayat.</p>
+                            <p className="p-4 text-[13px] text-muted">Belum ada riwayat.</p>
                         ) : (
-                            <ul className="divide-y divide-border text-[12px]">
+                            <ul className="divide-y divide-border text-[13px]">
                                 {history.map((entry) => (
-                                    <li key={entry.id} className="flex items-center justify-between gap-2 px-2.5 py-1">
-                                        <span>
-                                            {entry.previous_status
-                                                ? `${orderStatusLabels[entry.previous_status]} → `
-                                                : ''}
-                                            {orderStatusLabels[entry.next_status]}
-                                        </span>
+                                    <li key={entry.id} className="flex items-center justify-between gap-3 px-4 py-3">
+                                        <span className="font-medium">{orderStatusLabels[entry.next_status]}</span>
                                         <span className="text-muted">{formatDateTime(entry.changed_at)}</span>
                                     </li>
                                 ))}
@@ -113,27 +232,122 @@ export default function OrderShow({ order, history, payments }: Props) {
                     </Card>
                 </div>
 
-                <div className="flex flex-col gap-3">
-                    <Card>
-                        <CardHeader title="Aksi" />
-                        <div className="flex flex-col gap-2 p-3">
-                            {order.status !== 'completed' && order.status !== 'cancelled' && (
-                                <Form action={`/orders/${order.id}/status`} method="post">
+                <div className="flex min-w-0 flex-col gap-4">
+                    {open && (
+                        <Card>
+                            <div className="p-4">
+                                <Form
+                                    action={`/orders/${order.id}/status`}
+                                    method="post"
+                                    options={{ preserveScroll: true }}
+                                >
                                     {({ processing }) => (
-                                        <Button type="submit" loading={processing} className="w-full">
-                                            Lanjut proses
+                                        <Button type="submit" loading={processing} className="h-11 w-full text-[14px]">
+                                            {next === 'completed'
+                                                ? 'Serahkan ke Pelanggan'
+                                                : `Lanjut: ${next ? orderStatusLabels[next] : ''}`}
                                         </Button>
                                     )}
                                 </Form>
+                                {next === 'completed' && remaining > 0 && (
+                                    <p className="mt-2 text-[12px] text-warning">
+                                        Masih ada sisa pembayaran {formatRupiah(remaining)}.
+                                    </p>
+                                )}
+                            </div>
+                            {destinations.length > 0 && (
+                                <Fold title="Pindahkan ke Cabang Lain">
+                                    <Form
+                                        action={`/orders/${order.id}/transfer`}
+                                        method="post"
+                                        className="flex flex-col gap-3"
+                                    >
+                                        {({ errors, processing }) => (
+                                            <>
+                                                <Field
+                                                    label="Cabang tujuan"
+                                                    name="to_branch_id"
+                                                    error={errors.to_branch_id}
+                                                >
+                                                    <select
+                                                        id="to_branch_id"
+                                                        name="to_branch_id"
+                                                        className={inputClass}
+                                                    >
+                                                        {destinations.map((branch) => (
+                                                            <option key={branch.id} value={branch.id}>
+                                                                {branch.name}
+                                                            </option>
+                                                        ))}
+                                                    </select>
+                                                </Field>
+                                                <Field label="Catatan" name="note" error={errors.note}>
+                                                    <input id="note" name="note" className={inputClass} />
+                                                </Field>
+                                                <Button type="submit" variant="secondary" loading={processing}>
+                                                    Pindahkan Pesanan
+                                                </Button>
+                                            </>
+                                        )}
+                                    </Form>
+                                </Fold>
                             )}
+                            {is_owner && (
+                                <Fold title="Batalkan Pesanan" danger>
+                                    <Form
+                                        action={`/orders/${order.id}/cancel`}
+                                        method="post"
+                                        className="flex flex-col gap-3"
+                                    >
+                                        {({ errors, processing }) => (
+                                            <>
+                                                <Field
+                                                    label="Alasan pembatalan"
+                                                    name="reason"
+                                                    error={errors.reason}
+                                                    hint="Pembatalan tidak bisa diurungkan."
+                                                >
+                                                    <input
+                                                        id="reason"
+                                                        name="reason"
+                                                        required
+                                                        minLength={3}
+                                                        maxLength={300}
+                                                        className={inputClass}
+                                                    />
+                                                </Field>
+                                                <Button type="submit" variant="danger" loading={processing}>
+                                                    Batalkan Pesanan
+                                                </Button>
+                                            </>
+                                        )}
+                                    </Form>
+                                </Fold>
+                            )}
+                        </Card>
+                    )}
 
-                            {order.status !== 'cancelled' && remaining > 0 && (
-                                <Form action={`/orders/${order.id}/payments`} method="post" resetOnSuccess>
-                                    {({ errors, processing }) => (
-                                        <div className="flex flex-col gap-2">
-                                            <label htmlFor="amount" className="text-[11px] text-muted">
-                                                Catat pembayaran
-                                            </label>
+                    <Card>
+                        <CardHeader title="Pembayaran" actions={<PaymentStatusBadge status={paymentStatus(order)} />} />
+                        <dl className="flex flex-col gap-2.5 p-4 text-[13px]">
+                            <Row label="Dibayar">{formatRupiah(order.paid_amount)}</Row>
+                            {order.status !== 'cancelled' && (
+                                <Row label="Sisa" strong>
+                                    {formatRupiah(remaining)}
+                                </Row>
+                            )}
+                        </dl>
+                        {order.status !== 'cancelled' && remaining > 0 && (
+                            <Form
+                                key={remaining}
+                                action={`/orders/${order.id}/payments`}
+                                method="post"
+                                options={{ preserveScroll: true }}
+                                className="flex flex-col gap-3 border-t border-border p-4"
+                            >
+                                {({ errors, processing }) => (
+                                    <>
+                                        <Field label="Nominal (Rp)" name="amount" error={errors.amount}>
                                             <input
                                                 id="amount"
                                                 name="amount"
@@ -144,42 +358,93 @@ export default function OrderShow({ order, history, payments }: Props) {
                                                 className={inputClass}
                                                 required
                                             />
-                                            {errors.amount && (
-                                                <p className="text-[11px] text-danger">{errors.amount}</p>
-                                            )}
-                                            <select name="method" aria-label="Metode pembayaran" className={inputClass}>
-                                                <option value="cash">Tunai</option>
-                                                <option value="transfer">Transfer</option>
-                                                <option value="qris">QRIS</option>
-                                                <option value="other">Lainnya</option>
-                                            </select>
-                                            <Button type="submit" variant="secondary" loading={processing}>
-                                                Simpan pembayaran
-                                            </Button>
-                                        </div>
-                                    )}
-                                </Form>
-                            )}
-                        </div>
-                    </Card>
-
-                    <Card>
-                        <CardHeader title="Pembayaran" />
-                        {payments.length === 0 ? (
-                            <p className="p-3 text-[12px] text-muted">Belum ada pembayaran.</p>
-                        ) : (
-                            <ul className="divide-y divide-border text-[12px]">
+                                        </Field>
+                                        <Field label="Metode" name="method" error={errors.method}>
+                                            <MethodSelect />
+                                        </Field>
+                                        <Button type="submit" variant="secondary" loading={processing}>
+                                            Catat Pembayaran
+                                        </Button>
+                                    </>
+                                )}
+                            </Form>
+                        )}
+                        {(payments.length > 0 || refunds.length > 0) && (
+                            <ul className="divide-y divide-border border-t border-border text-[13px]">
                                 {payments.map((payment) => (
-                                    <li key={payment.id} className="flex items-center justify-between gap-2 px-2.5 py-1">
-                                        <span className="tabular-nums">{formatRupiah(payment.amount)}</span>
-                                        <span className="text-muted">
-                                            {payment.method} · {formatDateTime(payment.received_at)}
+                                    <li key={payment.id} className="flex justify-between gap-3 px-4 py-3">
+                                        <span>
+                                            {paymentMethodLabels[payment.method]}
+                                            <span className="block text-[12px] text-muted">
+                                                {formatDateTime(payment.received_at)}
+                                            </span>
+                                        </span>
+                                        <span className="font-medium tabular-nums">{formatRupiah(payment.amount)}</span>
+                                    </li>
+                                ))}
+                                {refunds.map((refund) => (
+                                    <li key={refund.id} className="flex justify-between gap-3 px-4 py-3">
+                                        <span>
+                                            Refund {paymentMethodLabels[refund.method]}
+                                            <span className="block text-[12px] text-muted">{refund.reason}</span>
+                                        </span>
+                                        <span className="font-medium text-danger tabular-nums">
+                                            -{formatRupiah(refund.amount)}
                                         </span>
                                     </li>
                                 ))}
                             </ul>
                         )}
                     </Card>
+
+                    {order.status === 'cancelled' && refundable > 0 && (
+                        <Card>
+                            <CardHeader
+                                title="Kembalikan Uang"
+                                description={`Belum dikembalikan ${formatRupiah(refundable)}`}
+                            />
+                            <Form
+                                key={refundable}
+                                action={`/orders/${order.id}/refunds`}
+                                method="post"
+                                options={{ preserveScroll: true }}
+                                className="flex flex-col gap-3 p-4"
+                            >
+                                {({ errors, processing }) => (
+                                    <>
+                                        <Field label="Nominal (Rp)" name="refund_amount" error={errors.amount}>
+                                            <input
+                                                id="refund_amount"
+                                                name="amount"
+                                                type="number"
+                                                min={1}
+                                                max={refundable}
+                                                defaultValue={refundable}
+                                                required
+                                                className={inputClass}
+                                            />
+                                        </Field>
+                                        <Field label="Metode" name="refund_method" error={errors.method}>
+                                            <MethodSelect id="refund_method" />
+                                        </Field>
+                                        <Field label="Alasan" name="refund_reason" error={errors.reason}>
+                                            <input
+                                                id="refund_reason"
+                                                name="reason"
+                                                required
+                                                minLength={3}
+                                                maxLength={300}
+                                                className={inputClass}
+                                            />
+                                        </Field>
+                                        <Button type="submit" loading={processing}>
+                                            Catat Refund
+                                        </Button>
+                                    </>
+                                )}
+                            </Form>
+                        </Card>
+                    )}
                 </div>
             </div>
         </AppLayout>

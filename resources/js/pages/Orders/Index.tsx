@@ -1,23 +1,15 @@
-import { Link, router } from '@inertiajs/react';
+import { router } from '@inertiajs/react';
 import { useState } from 'react';
 
-import { Icon } from '@/components/icons';
-import {
-    Button,
-    Card,
-    CardHeader,
-    EmptyState,
-    OrderStatusBadge,
-    Pagination,
-    formatDate,
-    formatRupiah,
-    inputClass,
-} from '@/components/ui';
+import OrderList from '@/components/OrderList';
+import { Button, ButtonLink, Card, CardHeader, EmptyState, Pagination, inputClass } from '@/components/ui';
 import AppLayout from '@/layouts/AppLayout';
-import type { Order, Paginated } from '@/types';
+import type { CustomerNames, Order, Paginated } from '@/types';
 
 type Props = {
     orders: Paginated<Order>;
+    names: CustomerNames;
+    today: string;
     filters: { search?: string; status?: string; due?: string; payment?: string };
 };
 
@@ -32,7 +24,7 @@ const statuses = [
     ['cancelled', 'Dibatalkan'],
 ];
 
-export default function OrdersIndex({ orders, filters }: Props) {
+export default function OrdersIndex({ orders, filters, names, today }: Props) {
     const [search, setSearch] = useState(filters.search ?? '');
     const [status, setStatus] = useState(filters.status ?? '');
     const [due, setDue] = useState(filters.due ?? '');
@@ -47,32 +39,37 @@ export default function OrdersIndex({ orders, filters }: Props) {
         <AppLayout title="Pesanan" description="Kelola pesanan cucian cabang">
             <Card>
                 <CardHeader
-                    title="Daftar pesanan"
+                    title="Daftar Pesanan"
+                    description={`${orders.total ?? orders.data.length} pesanan`}
                     actions={
-                        <Link
-                            href="/orders/new"
-                            className="inline-flex h-7 items-center gap-1 rounded-md bg-accent px-2 text-[12px] font-medium text-accent-foreground"
-                        >
-                            <Icon name="plus" className="size-3.5" />
-                            Pesanan baru
-                        </Link>
+                        <div className="flex gap-2">
+                            <ButtonLink href="/orders/import" variant="secondary">
+                                Impor
+                            </ButtonLink>
+                            <a
+                                href="/orders/export"
+                                className="inline-flex h-9 items-center rounded-xl border border-border bg-surface-raised px-3.5 text-[13px] font-semibold hover:bg-surface-hover"
+                            >
+                                Ekspor
+                            </a>
+                        </div>
                     }
                 />
 
-                <form onSubmit={apply} className="flex flex-wrap gap-2 border-b border-border p-2">
+                <form onSubmit={apply} className="grid grid-cols-2 gap-2 border-b border-border p-4 lg:flex">
                     <input
                         type="search"
                         value={search}
                         onChange={(event) => setSearch(event.target.value)}
-                        placeholder="Cari nomor pesanan"
+                        placeholder="Cari nama, telepon, atau nomor"
                         aria-label="Cari pesanan"
-                        className={`${inputClass} max-w-xs`}
+                        className={`${inputClass} col-span-2 lg:max-w-xs`}
                     />
                     <select
                         value={status}
                         onChange={(event) => setStatus(event.target.value)}
                         aria-label="Filter status"
-                        className={`${inputClass} max-w-[180px]`}
+                        className={`${inputClass} lg:max-w-[170px]`}
                     >
                         {statuses.map(([value, label]) => (
                             <option key={value} value={value}>
@@ -84,7 +81,7 @@ export default function OrdersIndex({ orders, filters }: Props) {
                         value={due}
                         onChange={(event) => setDue(event.target.value)}
                         aria-label="Filter jatuh tempo"
-                        className={`${inputClass} max-w-[170px]`}
+                        className={`${inputClass} lg:max-w-[190px]`}
                     >
                         <option value="">Semua jatuh tempo</option>
                         <option value="today">Jatuh tempo hari ini</option>
@@ -94,7 +91,7 @@ export default function OrdersIndex({ orders, filters }: Props) {
                         value={payment}
                         onChange={(event) => setPayment(event.target.value)}
                         aria-label="Filter pembayaran"
-                        className={`${inputClass} max-w-[170px]`}
+                        className={`${inputClass} lg:max-w-[190px]`}
                     >
                         <option value="">Semua pembayaran</option>
                         <option value="unpaid">Belum lunas</option>
@@ -108,44 +105,7 @@ export default function OrdersIndex({ orders, filters }: Props) {
                 {orders.data.length === 0 ? (
                     <EmptyState title="Tidak ada pesanan" description="Ubah filter atau buat pesanan baru." />
                 ) : (
-                    <div className="overflow-x-auto">
-                        <table className="w-full text-[12px]">
-                            <thead className="bg-surface-raised text-left text-[11px] text-muted">
-                                <tr>
-                                    <th className="px-2.5 py-1 font-medium">Nomor</th>
-                                    <th className="px-2.5 py-1 font-medium">Layanan</th>
-                                    <th className="px-2.5 py-1 text-right font-medium">Jumlah</th>
-                                    <th className="px-2.5 py-1 text-right font-medium">Total</th>
-                                    <th className="px-2.5 py-1 text-right font-medium">Dibayar</th>
-                                    <th className="px-2.5 py-1 font-medium">Status</th>
-                                    <th className="px-2.5 py-1 font-medium">Jatuh tempo</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {orders.data.map((order) => (
-                                    <tr key={order.id} className="border-t border-border hover:bg-surface-hover">
-                                        <td className="px-2.5 py-1">
-                                            <Link href={`/orders/${order.id}`} className="text-accent hover:underline">
-                                                {order.id}
-                                            </Link>
-                                        </td>
-                                        <td className="px-2.5 py-1">{order.service_name_snapshot}</td>
-                                        <td className="px-2.5 py-1 text-right tabular-nums">
-                                            {order.quantity} {order.unit}
-                                        </td>
-                                        <td className="px-2.5 py-1 text-right tabular-nums">{formatRupiah(order.amount)}</td>
-                                        <td className="px-2.5 py-1 text-right tabular-nums">
-                                            {formatRupiah(order.paid_amount)}
-                                        </td>
-                                        <td className="px-2.5 py-1">
-                                            <OrderStatusBadge status={order.status} />
-                                        </td>
-                                        <td className="px-2.5 py-1 text-muted">{formatDate(order.due_at)}</td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
-                    </div>
+                    <OrderList orders={orders.data} names={names} today={today} />
                 )}
 
                 <Pagination links={orders.links} />

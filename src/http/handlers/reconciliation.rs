@@ -34,6 +34,31 @@ pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<
         .get()
         .await?;
 
+    // Pembayaran yang belum dipasangkan, sebagai pilihan untuk mutasi yang menunggu.
+    let used: Vec<_> = ReconciliationRow::query()
+        .filter(ReconciliationRow::branch_id.eq(user.branch_id.clone()))
+        .filter(ReconciliationRow::status.eq(ReconciliationStatus::Matched))
+        .get()
+        .await?
+        .into_iter()
+        .filter_map(|row| row.matched_payment_id)
+        .collect();
+    let amounts: Vec<i64> = rows
+        .iter()
+        .filter(|row| row.status == ReconciliationStatus::Pending)
+        .map(|row| row.amount)
+        .collect();
+    let payments: Vec<Payment> = Payment::query()
+        .filter(Payment::branch_id.eq(user.branch_id.clone()))
+        .filter(Payment::amount.is_in(amounts))
+        .order_by(Payment::received_at.desc())
+        .limit(500)
+        .get()
+        .await?
+        .into_iter()
+        .filter(|payment| !used.contains(&payment.id))
+        .collect();
+
     let imports = ReconciliationImport::query()
         .filter(ReconciliationImport::branch_id.eq(user.branch_id))
         .order_by(ReconciliationImport::created_at.desc())
@@ -43,7 +68,7 @@ pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<
 
     Ok(inertia::render(
         "Reconciliation/Index",
-        props! { rows, imports },
+        props! { rows, imports, payments },
     ))
 }
 

@@ -58,6 +58,15 @@ pub async fn store(
     Authenticated(user): Authenticated<User>,
     Valid(input): Valid<StoreItem>,
 ) -> laravel::Result<Redirect> {
+    let same_name = InventoryItem::query()
+        .filter(InventoryItem::branch_id.eq(user.branch_id.clone()))
+        .filter(InventoryItem::name.eq(input.name.trim().to_owned()))
+        .exists()
+        .await?;
+    if same_name {
+        laravel::validation::invalid!(name => "Bahan dengan nama ini sudah ada.");
+    }
+
     let opening_quantity = input.quantity.clone();
 
     let item = create!(InventoryItem {
@@ -102,15 +111,12 @@ pub async fn record_movement(
         laravel::abort!(404);
     }
 
-    let current = item.quantity.to_f64().unwrap_or(0.0);
-    let delta = input.quantity_delta.to_f64().unwrap_or(0.0);
-    let next = current + delta;
+    let quantity = item.quantity.clone() + input.quantity_delta.clone();
 
-    if next < 0.0 {
+    if quantity < Decimal::from(0) {
         laravel::validation::invalid!(quantity_delta => "Stok tidak boleh menjadi negatif.");
     }
 
-    let quantity = Decimal::from(next as i64);
     update!(item { quantity }).await?;
 
     create!(InventoryMovement {

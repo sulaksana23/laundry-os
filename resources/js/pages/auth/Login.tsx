@@ -34,7 +34,7 @@ export default function Login() {
                         </Field>
 
                         <div className="flex items-center justify-between">
-                            <label className="flex items-center gap-2 text-[12px] text-muted">
+                            <label className="flex items-center gap-2 text-[13px] text-muted">
                                 <input type="checkbox" name="remember" value="1" className="size-3.5 rounded" />
                                 Ingat saya
                             </label>
@@ -44,7 +44,7 @@ export default function Login() {
                             {processing ? 'Memproses…' : 'Masuk'}
                         </Button>
 
-                        <p className="text-center text-[12px] text-muted">
+                        <p className="text-center text-[13px] text-muted">
                             Belum punya akun?{' '}
                             <Link href="/register" className="text-accent hover:underline">
                                 Daftar usaha baru

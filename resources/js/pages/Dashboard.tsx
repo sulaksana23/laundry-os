@@ -1,162 +1,200 @@
 import { Link } from '@inertiajs/react';
 
-import { Card, CardHeader, EmptyState, OrderStatusBadge, formatDate, formatRupiah } from '@/components/ui';
+import BarChart, { RankList } from '@/components/BarChart';
+import OrderList from '@/components/OrderList';
+import {
+    ButtonLink,
+    Card,
+    CardHeader,
+    EmptyState,
+    Stat,
+    cn,
+    formatDate,
+    formatQty,
+    formatRupiah,
+    orderStatusLabels,
+} from '@/components/ui';
 import AppLayout from '@/layouts/AppLayout';
-import type { Order } from '@/types';
-
-type AlertOrder = {
-    id: string;
-    service_name: string;
-    status: string;
-    due_at: string;
-};
-
-type LowStock = {
-    id: string;
-    name: string;
-    quantity: number | null;
-    min_quantity: number | null;
-    unit: string;
-};
+import type { CustomerNames, InventoryItem, Order, OrderStatus, Ranked } from '@/types';
 
 type Props = {
+    today: string;
     active_orders: number;
-    ready_orders: number;
     today_orders: number;
     unpaid_orders: number;
+    receivable: number;
     customers: number;
-    low_stock: number;
-    low_stock_items: LowStock[];
-    overdue_orders: AlertOrder[];
-    due_today_orders: AlertOrder[];
+    pipeline: { status: OrderStatus; count: number }[];
+    chart: { date: string; total: number }[];
+    top_services: Ranked[];
+    due: Order[];
+    due_count: number;
     recent: Order[];
+    names: CustomerNames;
+    low_stock: InventoryItem[];
 };
 
-function Stat({ label, value, tone }: { label: string; value: string | number; tone?: string }) {
-    return (
-        <div className="rounded-lg border border-border bg-surface px-3 py-2">
-            <p className="text-[11px] text-muted">{label}</p>
-            <p className={`text-lg font-semibold tabular-nums ${tone ?? ''}`}>{value}</p>
-        </div>
-    );
-}
+const more = 'shrink-0 text-[13px] font-medium text-accent hover:underline';
 
-function AlertList({ title, items, tone }: { title: string; items: AlertOrder[]; tone: string }) {
-    if (items.length === 0) return null;
+export default function Dashboard(props: Props) {
+    const { today, chart, pipeline, due, due_count, names, recent, low_stock } = props;
+    const income = chart.at(-1)?.total ?? 0;
+    const yesterday = chart.at(-2)?.total ?? 0;
+    const ready = pipeline.find((stage) => stage.status === 'ready')?.count ?? 0;
+    const chartTotal = chart.reduce((sum, day) => sum + day.total, 0);
 
     return (
-        <div className="border-b border-border px-3 py-2 last:border-b-0">
-            <p className={`text-[12px] font-medium ${tone}`}>
-                {title} ({items.length})
-            </p>
-            <ul className="mt-1 flex flex-col gap-0.5">
-                {items.map((item) => (
-                    <li key={item.id} className="flex items-center justify-between gap-2 text-[12px]">
-                        <Link href={`/orders/${item.id}`} className="text-accent hover:underline">
-                            {item.id}
-                        </Link>
-                        <span className="text-muted">{item.service_name}</span>
-                        <span className="text-muted">{formatDate(item.due_at)}</span>
-                    </li>
-                ))}
-            </ul>
-        </div>
-    );
-}
-
-export default function Dashboard({
-    active_orders,
-    ready_orders,
-    today_orders,
-    unpaid_orders,
-    customers,
-    low_stock,
-    low_stock_items,
-    overdue_orders,
-    due_today_orders,
-    recent,
-}: Props) {
-    const hasAlerts = overdue_orders.length > 0 || due_today_orders.length > 0 || low_stock_items.length > 0;
-
-    return (
-        <AppLayout title="Ringkasan" description="Kondisi operasional cabang hari ini">
-            <div className="mb-3 grid grid-cols-2 gap-2 md:grid-cols-5">
-                <Stat label="Pesanan aktif" value={active_orders} />
-                <Stat label="Masuk hari ini" value={today_orders} />
-                <Stat label="Siap diambil" value={ready_orders} tone="text-accent" />
-                <Stat label="Belum lunas" value={unpaid_orders} tone={unpaid_orders > 0 ? 'text-warning' : ''} />
-                <Stat label="Pelanggan" value={customers} />
+        <AppLayout title="Ringkasan" description={`Kondisi cabang, ${formatDate(today)}`}>
+            <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
+                <Stat
+                    label="Uang Masuk Hari Ini"
+                    value={formatRupiah(income)}
+                    hint={`Kemarin ${formatRupiah(yesterday)}`}
+                />
+                <Stat
+                    label="Pesanan Aktif"
+                    value={props.active_orders}
+                    hint={`${props.today_orders} masuk hari ini`}
+                    href="/orders/board"
+                />
+                <Stat
+                    label="Siap Diambil"
+                    value={ready}
+                    hint={`${props.customers} pelanggan terdaftar`}
+                    href="/orders?status=ready"
+                />
+                <Stat
+                    label="Belum Dibayar"
+                    value={formatRupiah(props.receivable)}
+                    hint={`Dari ${props.unpaid_orders} pesanan`}
+                    tone={props.receivable > 0 ? 'text-warning' : undefined}
+                    href="/orders?payment=unpaid"
+                />
             </div>
 
-            {hasAlerts && (
-                <Card className="mb-3">
-                    <CardHeader title="Peringatan operasional" description="Perlu ditindaklanjuti" />
-                    <AlertList title="Terlambat" items={overdue_orders} tone="text-danger" />
-                    <AlertList title="Jatuh tempo hari ini" items={due_today_orders} tone="text-warning" />
-                    {low_stock_items.length > 0 && (
-                        <div className="px-3 py-2">
-                            <p className="text-[12px] font-medium text-warning">Stok menipis ({low_stock})</p>
-                            <ul className="mt-1 flex flex-col gap-0.5">
-                                {low_stock_items.map((item) => (
-                                    <li key={item.id} className="flex items-center justify-between gap-2 text-[12px]">
-                                        <Link href="/inventory" className="text-accent hover:underline">
-                                            {item.name}
-                                        </Link>
-                                        <span className="text-muted tabular-nums">
-                                            {item.quantity} / min {item.min_quantity} {item.unit}
-                                        </span>
-                                    </li>
-                                ))}
-                            </ul>
-                        </div>
+            <Card className="mb-4">
+                <CardHeader
+                    title="Tahap Produksi"
+                    actions={
+                        <Link href="/orders/board" className={more}>
+                            Buka papan
+                        </Link>
+                    }
+                />
+                <ol className="grid grid-cols-5 divide-x divide-border">
+                    {pipeline.map((stage) => (
+                        <li key={stage.status}>
+                            <Link
+                                href={`/orders?status=${stage.status}`}
+                                className="block px-1 py-4 text-center hover:bg-surface-hover"
+                            >
+                                <span
+                                    className={cn(
+                                        'block text-[20px] font-bold tabular-nums',
+                                        stage.count === 0 && 'text-muted',
+                                    )}
+                                >
+                                    {stage.count}
+                                </span>
+                                <span className="block text-[11px] text-muted sm:text-[12px]">
+                                    {orderStatusLabels[stage.status]}
+                                </span>
+                            </Link>
+                        </li>
+                    ))}
+                </ol>
+            </Card>
+
+            <div className="mb-4 grid gap-4 lg:grid-cols-3">
+                <Card className="lg:col-span-2">
+                    <CardHeader
+                        title="Uang Masuk 14 Hari Terakhir"
+                        description={`Jumlah ${formatRupiah(chartTotal)}`}
+                        actions={
+                            <Link href="/reports" className={more}>
+                                Laporan
+                            </Link>
+                        }
+                    />
+                    <BarChart
+                        title="Uang masuk per hari"
+                        bars={chart.map((day) => ({
+                            label: String(Number(day.date.slice(8))),
+                            detail: formatDate(day.date),
+                            value: day.total,
+                        }))}
+                    />
+                </Card>
+                <Card>
+                    <CardHeader title="Layanan Terlaris" description="30 hari terakhir" />
+                    <RankList rows={props.top_services} empty="Belum ada pesanan pada periode ini." />
+                </Card>
+            </div>
+
+            <div className="mb-4 grid gap-4 lg:grid-cols-3">
+                <Card className="lg:col-span-2">
+                    <CardHeader
+                        title="Harus Selesai"
+                        description={
+                            due_count > 0 ? `${due_count} pesanan jatuh tempo atau terlambat` : 'Jatuh tempo hari ini'
+                        }
+                    />
+                    {due.length === 0 ? (
+                        <EmptyState
+                            title="Semua tepat waktu"
+                            description="Tidak ada pesanan yang jatuh tempo hari ini."
+                        />
+                    ) : (
+                        <OrderList orders={due} names={names} today={today} compact />
                     )}
                 </Card>
-            )}
+                <Card>
+                    <CardHeader
+                        title="Stok Menipis"
+                        actions={
+                            <Link href="/inventory" className={more}>
+                                Persediaan
+                            </Link>
+                        }
+                    />
+                    {low_stock.length === 0 ? (
+                        <EmptyState title="Stok aman" description="Semua bahan di atas batas minimum." />
+                    ) : (
+                        <ul className="divide-y divide-border text-[13px]">
+                            {low_stock.map((item) => (
+                                <li key={item.id} className="flex items-center justify-between gap-3 px-4 py-3">
+                                    <span className="font-medium">{item.name}</span>
+                                    <span className="text-right tabular-nums">
+                                        <span className="font-medium text-warning">
+                                            {formatQty(item.quantity)} {item.unit}
+                                        </span>
+                                        <span className="block text-[12px] text-muted">
+                                            minimum {formatQty(item.min_quantity)}
+                                        </span>
+                                    </span>
+                                </li>
+                            ))}
+                        </ul>
+                    )}
+                </Card>
+            </div>
 
             <Card>
                 <CardHeader
-                    title="Pesanan terbaru"
+                    title="Pesanan Terbaru"
                     actions={
-                        <Link href="/orders" className="text-[12px] text-accent hover:underline">
+                        <Link href="/orders" className={more}>
                             Lihat semua
                         </Link>
                     }
                 />
                 {recent.length === 0 ? (
-                    <EmptyState title="Belum ada pesanan" description="Pesanan baru akan muncul di sini." />
-                ) : (
-                    <div className="overflow-x-auto">
-                        <table className="w-full text-[12px]">
-                            <thead className="bg-surface-raised text-left text-[11px] text-muted">
-                                <tr>
-                                    <th className="px-2.5 py-1 font-medium">Nomor</th>
-                                    <th className="px-2.5 py-1 font-medium">Layanan</th>
-                                    <th className="px-2.5 py-1 font-medium">Status</th>
-                                    <th className="px-2.5 py-1 text-right font-medium">Total</th>
-                                    <th className="px-2.5 py-1 font-medium">Jatuh tempo</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {recent.map((order) => (
-                                    <tr key={order.id} className="border-t border-border hover:bg-surface-hover">
-                                        <td className="px-2.5 py-1">
-                                            <Link href={`/orders/${order.id}`} className="text-accent hover:underline">
-                                                {order.id}
-                                            </Link>
-                                        </td>
-                                        <td className="px-2.5 py-1">{order.service_name_snapshot}</td>
-                                        <td className="px-2.5 py-1">
-                                            <OrderStatusBadge status={order.status} />
-                                        </td>
-                                        <td className="px-2.5 py-1 text-right tabular-nums">
-                                            {formatRupiah(order.amount)}
-                                        </td>
-                                        <td className="px-2.5 py-1 text-muted">{formatDate(order.due_at)}</td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
+                    <div className="pb-8 text-center">
+                        <EmptyState title="Belum ada pesanan" description="Terima cucian pertama untuk memulai." />
+                        <ButtonLink href="/orders/new">Buat Pesanan</ButtonLink>
                     </div>
+                ) : (
+                    <OrderList orders={recent} names={names} today={today} />
                 )}
             </Card>
         </AppLayout>

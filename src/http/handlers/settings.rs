@@ -4,7 +4,9 @@ use laravel::inertia::{self, Page, props};
 use laravel::model::{create, update};
 use laravel::prelude::*;
 
-use crate::models::{Branch, User, UserBranchAccess, UserRole};
+use crate::actions::branches;
+use crate::actions::time::{DEFAULT_TIMEZONE, TIMEZONES};
+use crate::models::{Branch, User, UserRole};
 
 #[laravel::input]
 #[validate(authenticated)]
@@ -17,6 +19,24 @@ pub struct UpdateProfile {
     pub email: Option<String>,
     #[validate(max_length(300), label = "alamat")]
     pub address: Option<String>,
+    pub timezone: Option<String>,
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct StoreBranch {
+    #[validate(required, min_length(2), max_length(120), label = "nama cabang")]
+    pub name: String,
+    pub timezone: Option<String>,
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct ChangePassword {
+    #[validate(required, label = "kata sandi saat ini")]
+    pub current_password: Password,
+    #[validate(required, password, confirmed, label = "kata sandi baru")]
+    pub password: Password,
 }
 
 #[laravel::input]
@@ -59,33 +79,21 @@ pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<
         .get()
         .await?;
 
-    // Cabang yang boleh diakses akun ini: cabang utama + akses tambahan.
-    let access = UserBranchAccess::query()
-        .filter(UserBranchAccess::user_id.eq(user.id.clone()))
-        .get()
-        .await?;
-
-    let mut branch_ids: Vec<String> = vec![user.branch_id.clone()];
-    for entry in access {
-        if !branch_ids.contains(&entry.branch_id) {
-            branch_ids.push(entry.branch_id);
-        }
-    }
-
-    let mut branches: Vec<serde_json::Value> = Vec::new();
-    for id in branch_ids {
-        if let Some(item) = Branch::query().filter(Branch::id.eq(id.clone())).first().await? {
-            branches.push(serde_json::json!({
-                "id": item.id,
-                "name": item.name,
-                "active": item.id == user.branch_id,
-            }));
-        }
-    }
+    let branches: Vec<serde_json::Value> = branches::accessible(&user)
+        .await?
+        .into_iter()
+        .map(|item| {
+            serde_json::json!({ "id": item.id, "name": item.name, "active": item.id == user.branch_id })
+        })
+        .collect();
+    let timezones: Vec<serde_json::Value> = TIMEZONES
+        .iter()
+        .map(|(value, label)| serde_json::json!({ "value": value, "label": label }))
+        .collect();
 
     Ok(inertia::render(
         "Settings/Index",
-        props! { branch, staff, branches },
+        props! { branch, staff, branches, timezones, is_owner => user.is_owner() },
     ))
 }
 
@@ -98,18 +106,22 @@ pub async fn switch_branch(
         return Ok(redirect!(index));
     }
 
-    let allowed = UserBranchAccess::query()
-        .filter(UserBranchAccess::user_id.eq(user.id.clone()))
-        .filter(UserBranchAccess::branch_id.eq(input.branch_id.clone()))
-        .exists()
-        .await?;
+    let allowed = branches::accessible(&user)
+        .await?
+        .iter()
+        .any(|branch| branch.id == input.branch_id);
 
     if !allowed {
         inertia::flash("error", "Anda tidak memiliki akses ke cabang tersebut.")?;
         return Ok(redirect!(index));
     }
 
-    laravel::model::update!(user { branch_id: input.branch_id.clone() }).await?;
+    // Cabang yang ditinggalkan tetap bisa dibuka lagi.
+    branches::allow(&user, &user.branch_id).await?;
+    laravel::model::update!(user {
+        branch_id: input.branch_id.clone()
+    })
+    .await?;
 
     inertia::flash("toast", "Cabang aktif diganti.")?;
 
@@ -160,47 +172,103 @@ pub async fn update_staff(
     Ok(redirect!(index))
 }
 
-/// Beri akses cabang tambahan ke staf berdasarkan email.
-pub async fn grant_branch_access(
+/// Tambah cabang baru milik pemilik ini. Akses ke cabang usaha lain tidak bisa diminta dari sini.
+pub async fn store_branch(
     Authenticated(user): Authenticated<User>,
-    Valid(input): Valid<SwitchBranch>,
+    Valid(input): Valid<StoreBranch>,
 ) -> laravel::Result<Redirect> {
     if !user.is_owner() {
-        laravel::abort!(403, "Hanya pemilik yang dapat mengatur akses cabang.");
+        laravel::abort!(403, "Hanya pemilik yang dapat menambah cabang.");
     }
 
-    let exists = UserBranchAccess::query()
-        .filter(UserBranchAccess::user_id.eq(user.id.clone()))
-        .filter(UserBranchAccess::branch_id.eq(input.branch_id.clone()))
-        .exists()
-        .await?;
+    let timezone = timezone_or(input.timezone.as_deref(), DEFAULT_TIMEZONE);
+    let branch = create!(Branch {
+        id: laravel::str::uuid().to_string(),
+        name: input.name.trim().to_owned(),
+        timezone,
+        phone: None::<String>,
+        email: None::<String>,
+        address: None::<String>,
+    })
+    .await?;
+    branches::allow(&user, &branch.id).await?;
 
-    if !exists {
-        create!(UserBranchAccess {
-            user_id: user.id.clone(),
-            branch_id: input.branch_id,
-        })
-        .await?;
-    }
+    crate::actions::audit::record(
+        &user.branch_id,
+        &user.id,
+        "branch.created",
+        "branch",
+        &branch.id,
+        serde_json::json!({ "name": branch.name }),
+    )
+    .await?;
 
-    inertia::flash("toast", "Akses cabang ditambahkan.")?;
+    inertia::flash("toast", format!("Cabang {} ditambahkan.", branch.name))?;
 
     Ok(redirect!(index))
 }
 
+/// Ganti kata sandi akun sendiri; sesi di perangkat lain dikeluarkan.
+pub async fn update_password(
+    auth: laravel::auth::Auth<User>,
+    Authenticated(mut user): Authenticated<User>,
+    Valid(input): Valid<ChangePassword>,
+) -> laravel::Result<Redirect> {
+    if auth
+        .validate(&user.email, &input.current_password)
+        .await?
+        .is_none()
+    {
+        laravel::validation::invalid!(current_password => "Kata sandi saat ini salah.");
+    }
+
+    laravel::model::update!(user {
+        password: input.password
+    })
+    .await?;
+    auth.login(&user).await?;
+
+    crate::actions::audit::record(
+        &user.branch_id,
+        &user.id,
+        "user.password_changed",
+        "user",
+        &user.id,
+        serde_json::json!({}),
+    )
+    .await?;
+
+    inertia::flash("toast", "Kata sandi diganti.")?;
+
+    Ok(redirect!(index))
+}
+
+fn timezone_or(chosen: Option<&str>, fallback: &str) -> String {
+    TIMEZONES
+        .iter()
+        .find(|(value, _)| Some(*value) == chosen)
+        .map_or(fallback, |(value, _)| value)
+        .to_owned()
+}
+
 pub async fn update_profile(
     Authenticated(user): Authenticated<User>,
-    mut branch: Branch,
     Valid(input): Valid<UpdateProfile>,
 ) -> laravel::Result<Redirect> {
     if !user.is_owner() {
         laravel::abort!(403, "Hanya pemilik yang dapat mengubah profil usaha.");
     }
 
+    let mut branch = Branch::query()
+        .filter(Branch::id.eq(user.branch_id.clone()))
+        .first_or_fail()
+        .await?;
     let name = input.name.trim().to_owned();
+    let timezone = timezone_or(input.timezone.as_deref(), &branch.timezone);
 
     update!(branch {
         name,
+        timezone,
         phone: input.phone,
         email: input.email,
         address: input.address,

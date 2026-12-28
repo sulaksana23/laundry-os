@@ -2,9 +2,19 @@ use laravel::db;
 use laravel::prelude::*;
 use serde_json::json;
 
-/// Halaman diagnostik publik: menunjukkan konfigurasi env dan status database
-/// tanpa perlu membuka log deployment.
-pub async fn show() -> Json<serde_json::Value> {
+#[laravel::query]
+pub struct DiagAccess {
+    token: Option<String>,
+}
+
+/// Halaman diagnostik: konfigurasi env dan status database tanpa membuka log deployment.
+/// Hanya terbuka dengan `?token=` yang sama dengan `DIAG_TOKEN`; tanpa variabel itu, halamannya tidak ada.
+pub async fn show(Query(access): Query<DiagAccess>) -> laravel::Result<Json<serde_json::Value>> {
+    let expected = std::env::var("DIAG_TOKEN").unwrap_or_default();
+    if expected.len() < 16 || access.token.as_deref() != Some(expected.as_str()) {
+        laravel::abort!(404);
+    }
+
     let env_set = |name: &str| {
         std::env::var(name)
             .map(|value| !value.trim().is_empty())
@@ -45,7 +55,7 @@ pub async fn show() -> Json<serde_json::Value> {
         }
     }
 
-    Json(json!({
+    Ok(Json(json!({
         "app_env": std::env::var("APP_ENV").unwrap_or_else(|_| "production".to_owned()),
         "app_key_set": env_set("APP_KEY"),
         "database_url_set": env_set("DATABASE_URL"),
@@ -56,5 +66,5 @@ pub async fn show() -> Json<serde_json::Value> {
         "orders_table_exists": orders_table,
         "session_driver": std::env::var("SESSION_DRIVER").unwrap_or_else(|_| "cookie".to_owned()),
         "server_port": std::env::var("SERVER_PORT").unwrap_or_else(|_| "8000".to_owned()),
-    }))
+    })))
 }

@@ -1,6 +1,6 @@
 import { Form } from '@inertiajs/react';
 
-import { Button, Card, CardHeader, EmptyState, Field, inputClass } from '@/components/ui';
+import { Button, Card, CardHeader, EmptyState, Field, formatQty, inputClass } from '@/components/ui';
 import AppLayout from '@/layouts/AppLayout';
 import type { InventoryItem, Service } from '@/types';
 
@@ -31,10 +31,10 @@ export default function RecipesIndex({ recipes, services, items }: Props) {
     const itemName = (id: string) => items.find((item) => item.id === id)?.name ?? id;
 
     return (
-        <AppLayout title="Resep persediaan" description="Pemakaian bahan otomatis per layanan dan tahap">
-            <div className="grid gap-3 md:grid-cols-3">
-                <Card className="md:col-span-2">
-                    <CardHeader title="Daftar resep" />
+        <AppLayout title="Resep Persediaan" description="Pemakaian bahan otomatis per layanan dan tahap">
+            <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-3">
+                <Card className="lg:col-span-2">
+                    <CardHeader title="Daftar Resep" />
                     {recipes.length === 0 ? (
                         <EmptyState
                             title="Belum ada resep"
@@ -42,25 +42,25 @@ export default function RecipesIndex({ recipes, services, items }: Props) {
                         />
                     ) : (
                         <div className="overflow-x-auto">
-                            <table className="w-full text-[12px]">
-                                <thead className="bg-surface-raised text-left text-[11px] text-muted">
+                            <table className="w-full text-[13px]">
+                                <thead className="bg-surface-raised text-left text-[12px] text-muted">
                                     <tr>
-                                        <th className="px-2.5 py-1 font-medium">Layanan</th>
-                                        <th className="px-2.5 py-1 font-medium">Bahan</th>
-                                        <th className="px-2.5 py-1 font-medium">Tahap</th>
-                                        <th className="px-2.5 py-1 text-right font-medium">Per satuan</th>
+                                        <th className="px-4 py-2.5 font-medium">Layanan</th>
+                                        <th className="px-4 py-2.5 font-medium">Bahan</th>
+                                        <th className="px-4 py-2.5 font-medium">Tahap</th>
+                                        <th className="px-4 py-2.5 text-right font-medium">Per satuan</th>
                                     </tr>
                                 </thead>
                                 <tbody>
                                     {recipes.map((recipe) => (
                                         <tr key={recipe.id} className="border-t border-border hover:bg-surface-hover">
-                                            <td className="px-2.5 py-1">{serviceName(recipe.service_id)}</td>
-                                            <td className="px-2.5 py-1">{itemName(recipe.item_id)}</td>
-                                            <td className="px-2.5 py-1">
+                                            <td className="px-4 py-2.5">{serviceName(recipe.service_id)}</td>
+                                            <td className="px-4 py-2.5">{itemName(recipe.item_id)}</td>
+                                            <td className="px-4 py-2.5">
                                                 {statusLabels[recipe.consume_at_status] ?? recipe.consume_at_status}
                                             </td>
-                                            <td className="px-2.5 py-1 text-right tabular-nums">
-                                                {recipe.quantity_per_service_unit}
+                                            <td className="px-4 py-2.5 text-right tabular-nums">
+                                                {formatQty(recipe.quantity_per_service_unit)}
                                             </td>
                                         </tr>
                                     ))}
@@ -71,8 +71,8 @@ export default function RecipesIndex({ recipes, services, items }: Props) {
                 </Card>
 
                 <Card>
-                    <CardHeader title="Tambah resep" />
-                    <Form action="/recipes" method="post" resetOnSuccess className="flex flex-col gap-3 p-3">
+                    <CardHeader title="Tambah Resep" />
+                    <Form action="/recipes" method="post" resetOnSuccess className="flex flex-col gap-3.5 p-4">
                         {({ errors, processing }) => (
                             <>
                                 <Field label="Layanan" name="service_id" error={errors.service_id}>
@@ -95,7 +95,11 @@ export default function RecipesIndex({ recipes, services, items }: Props) {
                                         ))}
                                     </select>
                                 </Field>
-                                <Field label="Dipakai pada tahap" name="consume_at_status" error={errors.consume_at_status}>
+                                <Field
+                                    label="Dipakai pada tahap"
+                                    name="consume_at_status"
+                                    error={errors.consume_at_status}
+                                >
                                     <select id="consume_at_status" name="consume_at_status" className={inputClass}>
                                         <option value="washing">Dicuci</option>
                                         <option value="drying">Dikeringkan</option>

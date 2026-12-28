@@ -1,6 +1,17 @@
 import { Form } from '@inertiajs/react';
+import { useState } from 'react';
 
-import { Button, Card, CardHeader, EmptyState, Field, formatDateTime, formatRupiah, inputClass } from '@/components/ui';
+import {
+    Button,
+    Card,
+    CardHeader,
+    EmptyState,
+    Field,
+    formatDateTime,
+    formatQty,
+    formatRupiah,
+    inputClass,
+} from '@/components/ui';
 import AppLayout from '@/layouts/AppLayout';
 import type { InventoryItem, InventoryMovement } from '@/types';
 
@@ -17,23 +28,27 @@ const movementLabels: Record<string, string> = {
 };
 
 export default function InventoryIndex({ items, movements }: Props) {
+    const [itemId, setItemId] = useState(items[0]?.id ?? '');
+    const [type, setType] = useState('purchase');
+    const selected = items.find((item) => item.id === itemId) ?? items[0];
+
     return (
         <AppLayout title="Persediaan" description="Bahan operasional dan mutasi stok">
-            <div className="grid gap-3 md:grid-cols-3">
-                <Card className="md:col-span-2">
-                    <CardHeader title="Daftar bahan" />
+            <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-3">
+                <Card className="lg:col-span-2">
+                    <CardHeader title="Daftar Bahan" />
                     {items.length === 0 ? (
                         <EmptyState title="Belum ada bahan" description="Tambahkan bahan di formulir samping." />
                     ) : (
                         <div className="overflow-x-auto">
-                            <table className="w-full text-[12px]">
-                                <thead className="bg-surface-raised text-left text-[11px] text-muted">
+                            <table className="w-full text-[13px]">
+                                <thead className="bg-surface-raised text-left text-[12px] text-muted">
                                     <tr>
-                                        <th className="px-2.5 py-1 font-medium">Nama</th>
-                                        <th className="px-2.5 py-1 font-medium">Kategori</th>
-                                        <th className="px-2.5 py-1 text-right font-medium">Stok</th>
-                                        <th className="px-2.5 py-1 text-right font-medium">Minimum</th>
-                                        <th className="px-2.5 py-1 text-right font-medium">Harga satuan</th>
+                                        <th className="px-4 py-2.5 font-medium">Nama</th>
+                                        <th className="px-4 py-2.5 font-medium">Kategori</th>
+                                        <th className="px-4 py-2.5 text-right font-medium">Stok</th>
+                                        <th className="px-4 py-2.5 text-right font-medium">Minimum</th>
+                                        <th className="px-4 py-2.5 text-right font-medium">Harga satuan</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -41,17 +56,17 @@ export default function InventoryIndex({ items, movements }: Props) {
                                         const low = Number(item.quantity) <= Number(item.min_quantity);
                                         return (
                                             <tr key={item.id} className="border-t border-border hover:bg-surface-hover">
-                                                <td className="px-2.5 py-1 font-medium">{item.name}</td>
-                                                <td className="px-2.5 py-1 text-muted">{item.category}</td>
+                                                <td className="px-4 py-2.5 font-medium">{item.name}</td>
+                                                <td className="px-4 py-2.5 text-muted">{item.category}</td>
                                                 <td
-                                                    className={`px-2.5 py-1 text-right tabular-nums ${low ? 'text-warning' : ''}`}
+                                                    className={`px-4 py-2.5 text-right tabular-nums ${low ? 'font-medium text-warning' : ''}`}
                                                 >
-                                                    {item.quantity} {item.unit}
+                                                    {formatQty(item.quantity)} {item.unit}
                                                 </td>
-                                                <td className="px-2.5 py-1 text-right tabular-nums">
-                                                    {item.min_quantity} {item.unit}
+                                                <td className="px-4 py-2.5 text-right tabular-nums">
+                                                    {formatQty(item.min_quantity)} {item.unit}
                                                 </td>
-                                                <td className="px-2.5 py-1 text-right tabular-nums">
+                                                <td className="px-4 py-2.5 text-right tabular-nums">
                                                     {formatRupiah(item.unit_price)}
                                                 </td>
                                             </tr>
@@ -63,87 +78,202 @@ export default function InventoryIndex({ items, movements }: Props) {
                     )}
                 </Card>
 
-                <Card>
-                    <CardHeader title="Tambah bahan" />
-                    <Form action="/inventory" method="post" resetOnSuccess className="flex flex-col gap-3 p-3">
-                        {({ errors, processing }) => (
-                            <>
-                                <Field label="Nama bahan" name="name" error={errors.name}>
-                                    <input id="name" name="name" required className={inputClass} />
-                                </Field>
-                                <div className="grid grid-cols-2 gap-2">
-                                    <Field label="Kategori" name="category" error={errors.category}>
-                                        <input id="category" name="category" required className={inputClass} />
+                <div className="flex min-w-0 flex-col gap-4">
+                    {selected && (
+                        <Card>
+                            <CardHeader
+                                title="Catat Stok"
+                                description="Pembelian, pemakaian, atau hasil hitung ulang"
+                            />
+                            <Form
+                                action={`/inventory/${selected.id}/movements`}
+                                method="post"
+                                resetOnSuccess
+                                options={{ preserveScroll: true }}
+                                transform={(data) => ({
+                                    ...data,
+                                    quantity_delta: type === 'usage' ? `-${data.quantity_delta}` : data.quantity_delta,
+                                })}
+                                className="flex flex-col gap-3.5 p-4"
+                            >
+                                {({ errors, processing }) => (
+                                    <>
+                                        <Field label="Bahan" name="item">
+                                            <select
+                                                id="item"
+                                                value={selected.id}
+                                                onChange={(event) => setItemId(event.target.value)}
+                                                className={inputClass}
+                                            >
+                                                {items.map((item) => (
+                                                    <option key={item.id} value={item.id}>
+                                                        {item.name} (stok {formatQty(item.quantity)} {item.unit})
+                                                    </option>
+                                                ))}
+                                            </select>
+                                        </Field>
+                                        <div className="grid grid-cols-2 gap-3">
+                                            <Field label="Jenis" name="movement_type" error={errors.movement_type}>
+                                                <select
+                                                    id="movement_type"
+                                                    name="movement_type"
+                                                    value={type}
+                                                    onChange={(event) => setType(event.target.value)}
+                                                    className={inputClass}
+                                                >
+                                                    <option value="purchase">Pembelian</option>
+                                                    <option value="usage">Pemakaian</option>
+                                                    <option value="adjustment">Penyesuaian</option>
+                                                </select>
+                                            </Field>
+                                            <Field
+                                                label={`Jumlah (${selected.unit})`}
+                                                name="quantity_delta"
+                                                error={errors.quantity_delta}
+                                                hint={type === 'adjustment' ? 'Pakai minus bila berkurang.' : undefined}
+                                            >
+                                                <input
+                                                    id="quantity_delta"
+                                                    name="quantity_delta"
+                                                    type="number"
+                                                    step="0.001"
+                                                    min={type === 'adjustment' ? undefined : '0.001'}
+                                                    required
+                                                    className={inputClass}
+                                                />
+                                            </Field>
+                                        </div>
+                                        {type === 'purchase' && (
+                                            <Field
+                                                label="Total harga beli (Rp)"
+                                                name="cost_amount"
+                                                error={errors.cost_amount}
+                                            >
+                                                <input
+                                                    id="cost_amount"
+                                                    name="cost_amount"
+                                                    type="number"
+                                                    min="0"
+                                                    className={inputClass}
+                                                />
+                                            </Field>
+                                        )}
+                                        <Field label="Catatan" name="note" error={errors.note}>
+                                            <input
+                                                id="note"
+                                                name="note"
+                                                required
+                                                minLength={3}
+                                                maxLength={300}
+                                                className={inputClass}
+                                            />
+                                        </Field>
+                                        <Button type="submit" loading={processing}>
+                                            Simpan Mutasi
+                                        </Button>
+                                    </>
+                                )}
+                            </Form>
+                        </Card>
+                    )}
+                    <Card>
+                        <CardHeader title="Tambah Bahan" />
+                        <Form action="/inventory" method="post" resetOnSuccess className="flex flex-col gap-3.5 p-4">
+                            {({ errors, processing }) => (
+                                <>
+                                    <Field label="Nama bahan" name="name" error={errors.name}>
+                                        <input id="name" name="name" required className={inputClass} />
                                     </Field>
-                                    <Field label="Satuan" name="unit" error={errors.unit}>
-                                        <input id="unit" name="unit" required className={inputClass} placeholder="liter" />
-                                    </Field>
-                                </div>
-                                <div className="grid grid-cols-3 gap-2">
-                                    <Field label="Stok" name="quantity" error={errors.quantity}>
-                                        <input
-                                            id="quantity"
-                                            name="quantity"
-                                            type="number"
-                                            step="0.001"
-                                            defaultValue={0}
-                                            className={inputClass}
-                                        />
-                                    </Field>
-                                    <Field label="Minimum" name="min_quantity" error={errors.min_quantity}>
-                                        <input
-                                            id="min_quantity"
-                                            name="min_quantity"
-                                            type="number"
-                                            step="0.001"
-                                            defaultValue={0}
-                                            className={inputClass}
-                                        />
-                                    </Field>
-                                    <Field label="Harga satuan" name="unit_price" error={errors.unit_price}>
-                                        <input
-                                            id="unit_price"
-                                            name="unit_price"
-                                            type="number"
-                                            min="0"
-                                            defaultValue={0}
-                                            className={inputClass}
-                                        />
-                                    </Field>
-                                </div>
-                                <Button type="submit" loading={processing}>
-                                    Simpan
-                                </Button>
-                            </>
-                        )}
-                    </Form>
-                </Card>
+                                    <div className="grid grid-cols-2 gap-2">
+                                        <Field label="Kategori" name="category" error={errors.category}>
+                                            <input id="category" name="category" required className={inputClass} />
+                                        </Field>
+                                        <Field label="Satuan" name="unit" error={errors.unit}>
+                                            <input
+                                                id="unit"
+                                                name="unit"
+                                                required
+                                                className={inputClass}
+                                                placeholder="liter"
+                                            />
+                                        </Field>
+                                    </div>
+                                    <div className="grid grid-cols-3 gap-2">
+                                        <Field label="Stok" name="quantity" error={errors.quantity}>
+                                            <input
+                                                id="quantity"
+                                                name="quantity"
+                                                type="number"
+                                                step="0.001"
+                                                defaultValue={0}
+                                                className={inputClass}
+                                            />
+                                        </Field>
+                                        <Field label="Minimum" name="min_quantity" error={errors.min_quantity}>
+                                            <input
+                                                id="min_quantity"
+                                                name="min_quantity"
+                                                type="number"
+                                                step="0.001"
+                                                defaultValue={0}
+                                                className={inputClass}
+                                            />
+                                        </Field>
+                                        <Field label="Harga satuan" name="unit_price" error={errors.unit_price}>
+                                            <input
+                                                id="unit_price"
+                                                name="unit_price"
+                                                type="number"
+                                                min="0"
+                                                defaultValue={0}
+                                                className={inputClass}
+                                            />
+                                        </Field>
+                                    </div>
+                                    <Button type="submit" loading={processing}>
+                                        Simpan
+                                    </Button>
+                                </>
+                            )}
+                        </Form>
+                    </Card>
+                </div>
             </div>
 
-            <Card className="mt-3">
-                <CardHeader title="Mutasi stok terbaru" description="50 pergerakan terakhir" />
+            <Card className="mt-4">
+                <CardHeader title="Mutasi Stok Terbaru" description="50 pergerakan terakhir" />
                 {movements.length === 0 ? (
                     <EmptyState title="Belum ada mutasi" />
                 ) : (
                     <div className="overflow-x-auto">
-                        <table className="w-full text-[12px]">
-                            <thead className="bg-surface-raised text-left text-[11px] text-muted">
+                        <table className="w-full text-[13px]">
+                            <thead className="bg-surface-raised text-left text-[12px] text-muted">
                                 <tr>
-                                    <th className="px-2.5 py-1 font-medium">Jenis</th>
-                                    <th className="px-2.5 py-1 text-right font-medium">Selisih</th>
-                                    <th className="px-2.5 py-1 font-medium">Catatan</th>
-                                    <th className="px-2.5 py-1 font-medium">Waktu</th>
+                                    <th className="px-4 py-2.5 font-medium">Bahan</th>
+                                    <th className="px-4 py-2.5 font-medium">Jenis</th>
+                                    <th className="px-4 py-2.5 text-right font-medium">Selisih</th>
+                                    <th className="px-4 py-2.5 font-medium">Catatan</th>
+                                    <th className="px-4 py-2.5 font-medium">Waktu</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 {movements.map((movement) => (
                                     <tr key={movement.id} className="border-t border-border">
-                                        <td className="px-2.5 py-1">
+                                        <td className="px-4 py-2.5 font-medium">
+                                            {items.find((item) => item.id === movement.item_id)?.name ?? '—'}
+                                        </td>
+                                        <td className="px-4 py-2.5">
                                             {movementLabels[movement.movement_type] ?? movement.movement_type}
                                         </td>
-                                        <td className="px-2.5 py-1 text-right tabular-nums">{movement.quantity_delta}</td>
-                                        <td className="px-2.5 py-1 text-muted">{movement.note}</td>
-                                        <td className="px-2.5 py-1 text-muted">{formatDateTime(movement.created_at)}</td>
+                                        <td className="px-4 py-2.5 text-right tabular-nums">
+                                            {Number(movement.quantity_delta) > 0 && '+'}
+                                            {formatQty(movement.quantity_delta)}{' '}
+                                            {items.find((item) => item.id === movement.item_id)?.unit}
+                                        </td>
+                                        <td className="px-4 py-2.5 text-muted">{movement.note}</td>
+                                        <td className="px-4 py-2.5 text-muted">
+                                            {formatDateTime(movement.created_at)}
+                                        </td>
                                     </tr>
                                 ))}
                             </tbody>
