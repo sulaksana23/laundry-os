@@ -18,9 +18,7 @@ const NAME_HEADERS: [&str; 3] = ["nama", "name", "nama pelanggan"];
 const PHONE_HEADERS: [&str; 5] = ["no_hp", "no hp", "telepon", "phone", "nomor telepon"];
 
 fn find_header(headers: &[String], aliases: &[&str]) -> Option<usize> {
-    headers
-        .iter()
-        .position(|header| aliases.contains(&header.as_str()))
+    headers.iter().position(|header| aliases.contains(&header.as_str()))
 }
 
 fn normalize_phone(raw: &str) -> String {
@@ -43,10 +41,7 @@ pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<
         .get()
         .await?;
 
-    Ok(inertia::render(
-        "Customers/Import",
-        props! { customers },
-    ))
+    Ok(inertia::render("Customers/Import", props! { customers }))
 }
 
 pub async fn store(

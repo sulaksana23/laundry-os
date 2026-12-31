@@ -61,11 +61,7 @@ pub fn unit_of(service: &Service) -> OrderUnit {
 }
 
 /// Layanan aktif milik cabang dengan jumlah yang sah, siap menjadi baris tambahan.
-pub async fn checked(
-    branch_id: &str,
-    service_id: &str,
-    quantity: &Decimal,
-) -> laravel::Result<(Service, i64)> {
+pub async fn checked(branch_id: &str, service_id: &str, quantity: &Decimal) -> laravel::Result<(Service, i64)> {
     let service = Service::query()
         .filter(Service::id.eq(service_id.to_owned()))
         .filter(Service::branch_id.eq(branch_id.to_owned()))

@@ -3,9 +3,7 @@ use laravel::model::update;
 use laravel::numeric::Decimal;
 use serde_json::json;
 
-use crate::models::{
-    InventoryItem, InventoryMovement, MovementType, Order, OrderStatus, ServiceInventoryRecipe,
-};
+use crate::models::{InventoryItem, InventoryMovement, MovementType, Order, OrderStatus, ServiceInventoryRecipe};
 
 /// Kebutuhan bahan untuk satu tahap pesanan, dibulatkan ke atas ke 0,001 satuan.
 pub fn required_quantity(per_unit: &Decimal, order_quantity: &Decimal) -> Decimal {
@@ -38,10 +36,7 @@ async fn needs(
     let mut needs: Vec<(InventoryItem, Decimal)> = Vec::new();
 
     for (service_id, quantity) in lines {
-        for recipe in recipes
-            .iter()
-            .filter(|recipe| recipe.service_id == *service_id)
-        {
+        for recipe in recipes.iter().filter(|recipe| recipe.service_id == *service_id) {
             let needed = required_quantity(&recipe.quantity_per_service_unit, quantity);
             if let Some((_, total)) = needs.iter_mut().find(|(item, _)| item.id == recipe.item_id) {
                 *total = total.clone() + needed;
@@ -63,11 +58,7 @@ async fn needs(
 }
 
 /// Apakah stok cukup untuk seluruh resep pada tahap ini.
-pub async fn can_consume(
-    branch_id: &str,
-    lines: &[(String, Decimal)],
-    status: OrderStatus,
-) -> laravel::Result<bool> {
+pub async fn can_consume(branch_id: &str, lines: &[(String, Decimal)], status: OrderStatus) -> laravel::Result<bool> {
     Ok(needs(branch_id, lines, status)
         .await?
         .is_some_and(|needs| needs.iter().all(|(item, needed)| item.quantity >= *needed)))
@@ -86,10 +77,7 @@ pub async fn consume_for_status(
     for (mut item, needed) in needs(branch_id, lines, status).await?.unwrap_or_default() {
         let remaining = item.quantity.clone() - needed.clone();
 
-        update!(item {
-            quantity: remaining
-        })
-        .await?;
+        update!(item { quantity: remaining }).await?;
 
         let needed_f64 = needed.to_f64().unwrap_or(0.0);
         let cost_amount = if item.cost_basis_confirmed {
@@ -104,11 +92,7 @@ pub async fn consume_for_status(
             item_id: item.id,
             movement_type: MovementType::Usage,
             quantity_delta: Decimal::from(0) - needed.clone(),
-            note: format!(
-                "Pemakaian otomatis · pesanan {} · tahap {}",
-                order.id,
-                status.label()
-            ),
+            note: format!("Pemakaian otomatis · pesanan {} · tahap {}", order.id, status.label()),
             actor_id: actor_id.to_owned(),
             cost_amount,
             order_id: Some(order.id.clone()),

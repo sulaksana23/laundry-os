@@ -15,7 +15,10 @@ fn main() -> ExitCode {
 /// kosong) supaya container bisa jalan tanpa konfigurasi tambahan dan sesi
 /// tidak putus setiap instance baru start.
 fn ensure_app_key() {
-    if std::env::var("APP_KEY").map(|value| !value.trim().is_empty()).unwrap_or(false) {
+    if std::env::var("APP_KEY")
+        .map(|value| !value.trim().is_empty())
+        .unwrap_or(false)
+    {
         return;
     }
 

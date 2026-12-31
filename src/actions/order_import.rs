@@ -43,7 +43,15 @@ pub struct ImportAnalysis {
 
 const NAME_HEADERS: [&str; 4] = ["nama", "nama pelanggan", "customer", "customer_name"];
 const PHONE_HEADERS: [&str; 9] = [
-    "no_hp", "no hp", "nomor hp", "telepon", "nomor telepon", "phone", "hp", "whatsapp", "wa",
+    "no_hp",
+    "no hp",
+    "nomor hp",
+    "telepon",
+    "nomor telepon",
+    "phone",
+    "hp",
+    "whatsapp",
+    "wa",
 ];
 const SERVICE_HEADERS: [&str; 4] = ["layanan", "service", "nama layanan", "service_name"];
 const QUANTITY_HEADERS: [&str; 5] = ["jumlah", "quantity", "berat", "berat kg", "qty"];
@@ -60,9 +68,7 @@ const DISCOUNT_HEADERS: [&str; 3] = ["diskon", "discount", "discount_amount"];
 const NOTE_HEADERS: [&str; 4] = ["catatan_internal", "catatan internal", "internal_note", "catatan"];
 
 fn find_header(headers: &[String], aliases: &[&str]) -> Option<usize> {
-    headers
-        .iter()
-        .position(|header| aliases.contains(&header.as_str()))
+    headers.iter().position(|header| aliases.contains(&header.as_str()))
 }
 
 fn whole_rupiah(raw: &str) -> Option<i64> {
@@ -87,7 +93,9 @@ fn whole_rupiah(raw: &str) -> Option<i64> {
     if parts.len() > 1
         && parts[0].len() <= 3
         && !parts[0].is_empty()
-        && parts.iter().all(|part| part.len() == 3 && part.chars().all(|c| c.is_ascii_digit()))
+        && parts
+            .iter()
+            .all(|part| part.len() == 3 && part.chars().all(|c| c.is_ascii_digit()))
     {
         let digits: String = parts.concat();
         return digits.parse::<i64>().ok();
@@ -121,7 +129,7 @@ fn valid_date(value: &str) -> bool {
         return false;
     }
 
-    let leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
+    let leap = (year.is_multiple_of(4) && !year.is_multiple_of(100)) || year.is_multiple_of(400);
     let max_day = match month {
         1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
         4 | 6 | 9 | 11 => 30,
@@ -341,7 +349,8 @@ pub fn analyze_order_csv(csv_text: &str, services: &[ImportService]) -> ImportAn
             continue;
         }
 
-        if service.unit == ServiceUnit::Kg && (quantity_number * 100.0 - (quantity_number * 100.0).round()).abs() > 1e-8 {
+        if service.unit == ServiceUnit::Kg && (quantity_number * 100.0 - (quantity_number * 100.0).round()).abs() > 1e-8
+        {
             errors.push(ImportRowError {
                 row,
                 message: "Berat maksimal dua angka desimal.".into(),

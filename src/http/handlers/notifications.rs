@@ -3,9 +3,7 @@ use laravel::inertia::{self, Page, props};
 use laravel::model::{create, update};
 use laravel::prelude::*;
 
-use crate::models::{
-    NotificationKind, NotificationStatus, Order, OrderNotification, User,
-};
+use crate::models::{NotificationKind, NotificationStatus, Order, OrderNotification, User};
 
 #[laravel::input]
 #[validate(authenticated)]
@@ -25,10 +23,7 @@ pub struct UpdateNotification {
     pub status: NotificationStatus,
 }
 
-pub async fn index(
-    Authenticated(user): Authenticated<User>,
-    order: Order,
-) -> laravel::Result<Page> {
+pub async fn index(Authenticated(user): Authenticated<User>, order: Order) -> laravel::Result<Page> {
     if order.branch_id != user.branch_id {
         laravel::abort!(404);
     }
@@ -110,7 +105,11 @@ pub async fn update(
         NotificationStatus::Sent => Some(laravel::now().timestamp()),
         _ => notification.sent_at,
     };
-    update!(notification { status: input.status, sent_at }).await?;
+    update!(notification {
+        status: input.status,
+        sent_at
+    })
+    .await?;
 
     inertia::flash("toast", "Status notifikasi diperbarui.")?;
 

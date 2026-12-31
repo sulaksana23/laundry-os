@@ -35,7 +35,11 @@ pub async fn owner_only(request: Request, next: Next) -> laravel::Result<Respons
 /// Pelanggan dan uang: pemilik dan kasir, bukan operator.
 #[middleware]
 pub async fn front_desk(request: Request, next: Next) -> laravel::Result<Response> {
-    if request.user::<User>().await?.is_none_or(|user| user.role == UserRole::Operator) {
+    if request
+        .user::<User>()
+        .await?
+        .is_none_or(|user| user.role == UserRole::Operator)
+    {
         laravel::abort!(403, "Halaman ini hanya untuk pemilik dan kasir.");
     }
 

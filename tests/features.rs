@@ -1,5 +1,6 @@
 use app::models::{
-    AuditEvent, Branch, Customer, Expense, InventoryItem, Order, OrderExtra, OrderNotification, OrderStatus, Payment, ReconciliationRow, Service, ServiceInventoryRecipe, ServiceUnit, User, UserRole,
+    AuditEvent, Branch, Customer, Expense, InventoryItem, Order, OrderExtra, OrderNotification, OrderStatus, Payment,
+    ReconciliationRow, Service, ServiceInventoryRecipe, ServiceUnit, User, UserRole,
 };
 use laravel::model::{create, update};
 use laravel::testing::TestResponse;
@@ -46,7 +47,11 @@ impl Shop {
         })
         .await?;
 
-        Ok(Self { owner, service, customer })
+        Ok(Self {
+            owner,
+            service,
+            customer,
+        })
     }
 
     async fn order(&self, app: &Application, changes: Value) -> laravel::Result<Order> {
@@ -104,12 +109,18 @@ async fn an_order_takes_a_new_customer_and_a_down_payment(app: Application) -> l
 
     assert_eq!((order.amount, order.paid_amount), (25_000, 5_000));
     assert_eq!(order.id.len(), "ORD-261228-ABCDEF".len());
-    let payment = Payment::query().filter(Payment::order_id.eq(order.id.clone())).first_or_fail().await?;
+    let payment = Payment::query()
+        .filter(Payment::order_id.eq(order.id.clone()))
+        .first_or_fail()
+        .await?;
     assert_eq!(payment.amount, 5_000);
 
     // Nomor yang sama dipakai lagi, bukan pelanggan kedua.
-    shop.order(&app, json!({ "customer_id": null, "customer_name": "ayu", "customer_phone": "081234567890" }))
-        .await?;
+    shop.order(
+        &app,
+        json!({ "customer_id": null, "customer_name": "ayu", "customer_phone": "081234567890" }),
+    )
+    .await?;
     assert_eq!(Customer::query().count().await?, 2);
 
     Ok(())
@@ -174,7 +185,10 @@ async fn refunds_never_exceed_what_was_paid(app: Application) -> laravel::Result
     refund(6_000).await.assert_unprocessable();
     refund(5_000).await.assert_redirect();
 
-    let event = AuditEvent::query().filter(AuditEvent::action.eq("order.cancelled")).first_or_fail().await?;
+    let event = AuditEvent::query()
+        .filter(AuditEvent::action.eq("order.cancelled"))
+        .first_or_fail()
+        .await?;
     assert_eq!(event.metadata["reason"], "Pelanggan batal");
 
     // Uang tunai masuk 20.000 dan keluar 20.000 pada hari yang sama.
@@ -186,7 +200,10 @@ async fn refunds_never_exceed_what_was_paid(app: Application) -> laravel::Result
     let page = app.get("/reports").acting_as(&shop.owner).await;
     let page = page.assert_inertia();
     let report = page.prop("report").unwrap();
-    assert_eq!((&report["received"], &report["refunded"], &report["net"]), (&json!(20_000), &json!(20_000), &json!(0)));
+    assert_eq!(
+        (&report["received"], &report["refunded"], &report["net"]),
+        (&json!(20_000), &json!(20_000), &json!(0))
+    );
     assert_eq!(report["gross"], 0);
 
     Ok(())
@@ -208,8 +225,14 @@ async fn another_business_stays_out_of_reach(app: Application) -> laravel::Resul
         .json(json!({ "branch_id": "dua" }))
         .await
         .assert_not_found();
-    app.post("/settings/branch").acting_as(&shop.owner).json(json!({ "branch_id": "dua" })).await;
-    let owner = User::query().filter(User::id.eq(shop.owner.id.clone())).first_or_fail().await?;
+    app.post("/settings/branch")
+        .acting_as(&shop.owner)
+        .json(json!({ "branch_id": "dua" }))
+        .await;
+    let owner = User::query()
+        .filter(User::id.eq(shop.owner.id.clone()))
+        .first_or_fail()
+        .await?;
     assert_eq!(owner.branch_id, "satu");
 
     let mine = shop.order(&app, json!({})).await?;
@@ -221,7 +244,15 @@ async fn another_business_stays_out_of_reach(app: Application) -> laravel::Resul
     assert_eq!(mine.branch_id, "satu");
 
     let page = app.get("/transfers").acting_as(&shop.owner).await;
-    assert_eq!(page.assert_inertia().prop("branches").unwrap().as_array().unwrap().len(), 1);
+    assert_eq!(
+        page.assert_inertia()
+            .prop("branches")
+            .unwrap()
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
 
     Ok(())
 }
@@ -234,13 +265,25 @@ async fn an_owner_adds_a_branch_and_can_come_back(app: Application) -> laravel::
         .json(json!({ "name": "Cabang Dua", "timezone": "Asia/Jakarta" }))
         .await
         .assert_redirect();
-    let branch = Branch::query().filter(Branch::name.eq("Cabang Dua")).first_or_fail().await?;
+    let branch = Branch::query()
+        .filter(Branch::name.eq("Cabang Dua"))
+        .first_or_fail()
+        .await?;
     assert_eq!(branch.timezone, "Asia/Jakarta");
 
     for id in [branch.id.as_str(), "satu"] {
-        let owner = User::query().filter(User::id.eq(shop.owner.id.clone())).first_or_fail().await?;
-        app.post("/settings/branch").acting_as(&owner).json(json!({ "branch_id": id })).await;
-        let owner = User::query().filter(User::id.eq(shop.owner.id.clone())).first_or_fail().await?;
+        let owner = User::query()
+            .filter(User::id.eq(shop.owner.id.clone()))
+            .first_or_fail()
+            .await?;
+        app.post("/settings/branch")
+            .acting_as(&owner)
+            .json(json!({ "branch_id": id }))
+            .await;
+        let owner = User::query()
+            .filter(User::id.eq(shop.owner.id.clone()))
+            .first_or_fail()
+            .await?;
         assert_eq!(owner.branch_id, id);
     }
 
@@ -250,10 +293,17 @@ async fn an_owner_adds_a_branch_and_can_come_back(app: Application) -> laravel::
         .await
         .assert_redirect();
     let branch = Branch::query().filter(Branch::id.eq("satu")).first_or_fail().await?;
-    assert_eq!((branch.name.as_str(), branch.timezone.as_str()), ("Nama Baru", "Asia/Jayapura"));
+    assert_eq!(
+        (branch.name.as_str(), branch.timezone.as_str()),
+        ("Nama Baru", "Asia/Jayapura")
+    );
 
     let cashier = staff("satu", "kasir", UserRole::Cashier).await?;
-    app.post("/settings/branches").acting_as(&cashier).json(json!({ "name": "Liar" })).await.assert_forbidden();
+    app.post("/settings/branches")
+        .acting_as(&cashier)
+        .json(json!({ "name": "Liar" }))
+        .await
+        .assert_forbidden();
 
     Ok(())
 }
@@ -269,7 +319,10 @@ async fn the_password_changes_only_with_the_current_one(app: Application) -> lar
     change("salah").await.assert_unprocessable();
     change(PASSWORD).await.assert_redirect();
 
-    let login = |password: &'static str| app.post("/login").form([("email", "pemilik@satu.test"), ("password", password)]);
+    let login = |password: &'static str| {
+        app.post("/login")
+            .form([("email", "pemilik@satu.test"), ("password", password)])
+    };
     login(PASSWORD).await.assert_guest();
     login("Kata-Sandi-Baru-9").await.assert_authenticated();
 
@@ -283,7 +336,10 @@ async fn a_deactivated_account_is_signed_out(app: Application) -> laravel::Resul
     app.get("/orders").acting_as(&cashier).await.assert_ok();
 
     update!(cashier { is_active: false }).await?;
-    app.get("/orders").acting_as(&cashier).await.assert_redirect_to("/login");
+    app.get("/orders")
+        .acting_as(&cashier)
+        .await
+        .assert_redirect_to("/login");
 
     Ok(())
 }
@@ -295,23 +351,44 @@ async fn the_dashboard_and_board_count_the_branch(app: Application) -> laravel::
     other.order(&app, json!({ "paid_now": 9_000 })).await?;
     let order = shop.order(&app, json!({ "paid_now": 5_000 })).await?;
     shop.order(&app, json!({ "due_at": "2020-01-01" })).await?;
-    app.post(format!("/orders/{}/status", order.id)).acting_as(&shop.owner).await.assert_redirect();
+    app.post(format!("/orders/{}/status", order.id))
+        .acting_as(&shop.owner)
+        .await
+        .assert_redirect();
 
     let page = app.get("/").acting_as(&shop.owner).await;
     let page = page.assert_inertia();
-    for (key, value) in [("active_orders", 2), ("today_orders", 2), ("unpaid_orders", 2), ("receivable", 45_000), ("due_count", 1)] {
+    for (key, value) in [
+        ("active_orders", 2),
+        ("today_orders", 2),
+        ("unpaid_orders", 2),
+        ("receivable", 45_000),
+        ("due_count", 1),
+    ] {
         assert_eq!(page.prop(key).unwrap(), &json!(value), "{key}");
     }
     let chart = page.prop("chart").unwrap().as_array().unwrap();
     assert_eq!((chart.len(), &chart[13]["total"]), (14, &json!(5_000)));
-    assert_eq!(page.prop("pipeline").unwrap()[1], json!({ "status": "washing", "count": 1 }));
+    assert_eq!(
+        page.prop("pipeline").unwrap()[1],
+        json!({ "status": "washing", "count": 1 })
+    );
     assert_eq!(page.prop("top_services").unwrap()[0]["orders"], 2);
 
     let board = app.get("/orders/board").acting_as(&shop.owner).await;
-    assert_eq!(board.assert_inertia().prop("orders").unwrap().as_array().unwrap().len(), 2);
+    assert_eq!(
+        board.assert_inertia().prop("orders").unwrap().as_array().unwrap().len(),
+        2
+    );
 
     let found = app.get("/orders?search=pelanggan%20satu").acting_as(&shop.owner).await;
-    assert_eq!(found.assert_inertia().prop("orders").unwrap()["data"].as_array().unwrap().len(), 2);
+    assert_eq!(
+        found.assert_inertia().prop("orders").unwrap()["data"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
 
     Ok(())
 }
@@ -566,7 +643,10 @@ async fn only_the_owner_deletes_and_the_audit_log_remembers(app: Application) ->
         .json(json!({ "description": "Gas", "category": "Operasional", "amount": 1000, "method": "cash", "incurred_at": "2026-12-20" }))
         .await
         .assert_redirect();
-    let url = format!("/finance/expenses/{}/delete", Expense::query().first_or_fail().await?.id);
+    let url = format!(
+        "/finance/expenses/{}/delete",
+        Expense::query().first_or_fail().await?.id
+    );
     app.post(&url).acting_as(&cashier).await;
     assert_eq!(Expense::query().count().await?, 1);
     app.post(&url).acting_as(&shop.owner).await.assert_redirect();
@@ -638,8 +718,18 @@ async fn each_role_opens_only_its_own_pages(app: Application) -> laravel::Result
     let everyone = ["/", "/orders", "/orders/board", "/services", "/inventory", "/settings"];
     let desk = ["/orders/new", "/orders/pickup", "/customers", "/finance", "/transfers"];
     let owner = [
-        "/reports", "/reports/export", "/recipes", "/audit", "/license", "/settings/backup", "/settings/backup/export",
-        "/finance/reconciliation", "/orders/import", "/orders/export", "/customers/import", "/customers/export",
+        "/reports",
+        "/reports/export",
+        "/recipes",
+        "/audit",
+        "/license",
+        "/settings/backup",
+        "/settings/backup/export",
+        "/finance/reconciliation",
+        "/orders/import",
+        "/orders/export",
+        "/customers/import",
+        "/customers/export",
     ];
     for (user, level) in [(&operator, 0), (&cashier, 1), (&shop.owner, 2)] {
         for (needed, pages) in [(0, &everyone[..]), (1, &desk[..]), (2, &owner[..])] {
@@ -658,17 +748,36 @@ async fn each_role_opens_only_its_own_pages(app: Application) -> laravel::Result
     app.get("/reports").await.assert_redirect();
 
     // Harga dan refund hanya pemilik; pembayaran tidak untuk operator.
-    let price = json!({ "name": "Murah", "description": "", "unit": "kg", "price_per_unit": 1, "duration_minutes": 60 });
-    app.post("/services").acting_as(&cashier).json(price).await.assert_forbidden();
-    app.post(format!("/orders/{}/refunds", order.id)).acting_as(&cashier).json(json!({})).await.assert_forbidden();
+    let price =
+        json!({ "name": "Murah", "description": "", "unit": "kg", "price_per_unit": 1, "duration_minutes": 60 });
+    app.post("/services")
+        .acting_as(&cashier)
+        .json(price)
+        .await
+        .assert_forbidden();
+    app.post(format!("/orders/{}/refunds", order.id))
+        .acting_as(&cashier)
+        .json(json!({}))
+        .await
+        .assert_forbidden();
     let pay = json!({ "amount": 1_000, "method": "cash" });
     let url = format!("/orders/{}/payments", order.id);
-    app.post(&url).acting_as(&operator).json(pay.clone()).await.assert_forbidden();
+    app.post(&url)
+        .acting_as(&operator)
+        .json(pay.clone())
+        .await
+        .assert_forbidden();
     app.post(&url).acting_as(&cashier).json(pay).await.assert_redirect();
-    assert_eq!((Service::query().count().await?, Payment::query().count().await?), (1, 2));
+    assert_eq!(
+        (Service::query().count().await?, Payment::query().count().await?),
+        (1, 2)
+    );
 
     // Operator tetap bisa memajukan cucian.
-    app.post(format!("/orders/{}/status", order.id)).acting_as(&operator).await.assert_redirect();
+    app.post(format!("/orders/{}/status", order.id))
+        .acting_as(&operator)
+        .await
+        .assert_redirect();
     let moved = Order::query().first_or_fail().await?;
     assert_eq!(moved.status, OrderStatus::Washing);
 
@@ -704,7 +813,11 @@ async fn one_order_holds_several_services(app: Application) -> laravel::Result<(
     let bed = second_service("banyak", 30_000).await?;
     let extra = |service: &str, quantity: &str| json!({ "extras": [{ "service_id": service, "quantity": quantity }] });
 
-    for bad in [extra(&other.service.id, "1"), extra(&bed.id, "0"), extra(&bed.id, "1.5")] {
+    for bad in [
+        extra(&other.service.id, "1"),
+        extra(&bed.id, "0"),
+        extra(&bed.id, "1.5"),
+    ] {
         shop.try_order(&app, bad).await.assert_unprocessable();
     }
     assert_eq!(Order::query().count().await?, 0);
@@ -714,15 +827,24 @@ async fn one_order_holds_several_services(app: Application) -> laravel::Result<(
     let order = shop.order(&app, body).await?;
     assert_eq!(order.amount, 25_000 + 60_000 - 5_000);
 
-    let print = app.get(format!("/orders/{}/print", order.id)).acting_as(&shop.owner).await;
+    let print = app
+        .get(format!("/orders/{}/print", order.id))
+        .acting_as(&shop.owner)
+        .await;
     assert_eq!(print.assert_inertia().prop("extras").unwrap()[0]["amount"], 60_000);
     let page = app.get(format!("/lacak?nomor={}", order.id)).await;
-    assert_eq!(page.assert_inertia().prop("order").unwrap()["service"], "Cuci Setrika, Bed Cover");
+    assert_eq!(
+        page.assert_inertia().prop("order").unwrap()["service"],
+        "Cuci Setrika, Bed Cover"
+    );
 
     // Pendapatan terbagi ke layanannya masing-masing, jumlahnya tetap sama.
     let page = app.get("/").acting_as(&shop.owner).await;
     let ranked = page.assert_inertia().prop("top_services").unwrap().clone();
-    assert_eq!((&ranked[0]["name"], &ranked[0]["total"]), (&json!("Bed Cover"), &json!(60_000)));
+    assert_eq!(
+        (&ranked[0]["name"], &ranked[0]["total"]),
+        (&json!("Bed Cover"), &json!(60_000))
+    );
     assert_eq!(ranked[1]["total"], 20_000);
 
     // Mengubah jumlah tidak menghilangkan layanan tambahan dari total.
@@ -739,8 +861,16 @@ async fn one_order_holds_several_services(app: Application) -> laravel::Result<(
 
     let url = format!("/orders/{}/extras", order.id);
     let line = json!({ "service_id": bed.id, "quantity": "1" });
-    app.post(&url).acting_as(&other.owner).json(line.clone()).await.assert_not_found();
-    app.post(&url).acting_as(&shop.owner).json(line.clone()).await.assert_redirect();
+    app.post(&url)
+        .acting_as(&other.owner)
+        .json(line.clone())
+        .await
+        .assert_not_found();
+    app.post(&url)
+        .acting_as(&shop.owner)
+        .json(line.clone())
+        .await
+        .assert_redirect();
     assert_eq!(total().await?, 120_000);
 
     // Baris terakhir tidak bisa dihapus bila uang yang masuk sudah lebih besar dari sisanya.
@@ -749,13 +879,25 @@ async fn one_order_holds_several_services(app: Application) -> laravel::Result<(
         .json(json!({ "amount": 100_000, "method": "cash" }))
         .await
         .assert_redirect();
-    let first = OrderExtra::query().order_by(OrderExtra::created_at.asc()).first_or_fail().await?;
-    app.post(format!("{url}/{}/delete", first.id)).acting_as(&shop.owner).await;
+    let first = OrderExtra::query()
+        .order_by(OrderExtra::created_at.asc())
+        .first_or_fail()
+        .await?;
+    app.post(format!("{url}/{}/delete", first.id))
+        .acting_as(&shop.owner)
+        .await;
     assert_eq!((total().await?, OrderExtra::query().count().await?), (120_000, 2));
 
     // Setelah diproses, isinya terkunci.
-    app.post(format!("/orders/{}/status", order.id)).acting_as(&shop.owner).await.assert_redirect();
-    app.post(&url).acting_as(&shop.owner).json(line).await.assert_unprocessable();
+    app.post(format!("/orders/{}/status", order.id))
+        .acting_as(&shop.owner)
+        .await
+        .assert_redirect();
+    app.post(&url)
+        .acting_as(&shop.owner)
+        .json(line)
+        .await
+        .assert_unprocessable();
     assert_eq!(total().await?, 120_000);
     Ok(())
 }
@@ -764,7 +906,9 @@ async fn one_order_holds_several_services(app: Application) -> laravel::Result<(
 async fn an_extra_service_is_removed_before_washing(app: Application) -> laravel::Result<()> {
     let shop = Shop::open("kurang").await?;
     let bed = second_service("kurang", 30_000).await?;
-    let order = shop.order(&app, json!({ "extras": [{ "service_id": bed.id, "quantity": "1" }] })).await?;
+    let order = shop
+        .order(&app, json!({ "extras": [{ "service_id": bed.id, "quantity": "1" }] }))
+        .await?;
     let extra = OrderExtra::query().first_or_fail().await?;
     app.post(format!("/orders/{}/extras/{}/delete", order.id, extra.id))
         .acting_as(&shop.owner)
@@ -797,7 +941,9 @@ async fn stock_covers_every_service_of_the_order(app: Application) -> laravel::R
     }
 
     // 2,5 kg + 2 pcs butuh 4,5 liter: masing-masing cukup, tetapi jumlahnya tidak.
-    let order = shop.order(&app, json!({ "extras": [{ "service_id": bed.id, "quantity": "2" }] })).await?;
+    let order = shop
+        .order(&app, json!({ "extras": [{ "service_id": bed.id, "quantity": "2" }] }))
+        .await?;
     let url = format!("/orders/{}/status", order.id);
     app.post(&url).acting_as(&shop.owner).await;
     assert_eq!(Order::query().first_or_fail().await?.status, OrderStatus::Received);
@@ -809,7 +955,10 @@ async fn stock_covers_every_service_of_the_order(app: Application) -> laravel::R
         .assert_redirect();
     app.post(&url).acting_as(&shop.owner).await.assert_redirect();
     assert_eq!(Order::query().first_or_fail().await?.status, OrderStatus::Washing);
-    assert_eq!(InventoryItem::query().first_or_fail().await?.quantity, "0.5".parse().unwrap());
+    assert_eq!(
+        InventoryItem::query().first_or_fail().await?.quantity,
+        "0.5".parse().unwrap()
+    );
     Ok(())
 }
 
@@ -821,7 +970,10 @@ async fn laundry_left_behind_is_listed_longest_first(app: Application) -> larave
     shop.order(&app, json!({})).await?;
     for order in [&fresh, &old] {
         for _ in 0..4 {
-            app.post(format!("/orders/{}/status", order.id)).acting_as(&shop.owner).await.assert_redirect();
+            app.post(format!("/orders/{}/status", order.id))
+                .acting_as(&shop.owner)
+                .await
+                .assert_redirect();
         }
     }
     let id = old.id.clone();
@@ -833,7 +985,10 @@ async fn laundry_left_behind_is_listed_longest_first(app: Application) -> larave
 
     let page = app.get("/orders/pickup").acting_as(&shop.owner).await;
     let rows = page.assert_inertia().prop("rows").unwrap().as_array().unwrap().clone();
-    let seen: Vec<_> = rows.iter().map(|row| (row["order"]["id"].as_str().unwrap(), row["days"].as_i64().unwrap())).collect();
+    let seen: Vec<_> = rows
+        .iter()
+        .map(|row| (row["order"]["id"].as_str().unwrap(), row["days"].as_i64().unwrap()))
+        .collect();
     assert_eq!(seen, [(old.id.as_str(), 5), (fresh.id.as_str(), 0)]);
     assert!(rows[0]["reminded_at"].is_null());
 
@@ -854,9 +1009,12 @@ async fn laundry_left_behind_is_listed_longest_first(app: Application) -> larave
 async fn a_backup_brings_everything_back(app: Application) -> laravel::Result<()> {
     let shop = Shop::open("cadang").await?;
     let bed = second_service("cadang", 30_000).await?;
-    shop.order(&app, json!({
-        "extras": [{ "service_id": bed.id, "quantity": "2" }], "paid_now": 25_000, "payment_method": "transfer",
-    }))
+    shop.order(
+        &app,
+        json!({
+            "extras": [{ "service_id": bed.id, "quantity": "2" }], "paid_now": 25_000, "payment_method": "transfer",
+        }),
+    )
     .await?;
     app.post("/inventory")
         .acting_as(&shop.owner)
@@ -884,7 +1042,13 @@ async fn a_backup_brings_everything_back(app: Application) -> laravel::Result<()
 
     let export = async || app.get("/settings/backup/export").acting_as(&shop.owner).await.json();
     let before = export().await;
-    for part in ["orders", "orderExtras", "inventoryMovements", "reconciliationRows", "payments"] {
+    for part in [
+        "orders",
+        "orderExtras",
+        "inventoryMovements",
+        "reconciliationRows",
+        "payments",
+    ] {
         assert!(!before["tables"][part].as_array().unwrap().is_empty(), "{part}");
     }
 
@@ -921,9 +1085,24 @@ async fn a_receipt_has_a_qr_only_when_customers_can_open_it(app: Application) ->
     let shop = Shop::open("nota").await?;
     let order = shop.order(&app, json!({})).await?;
     let url = format!("/orders/{}/print", order.id);
-    let page = app.get(&url).header("host", "laundry-contoh.vercel.app").acting_as(&shop.owner).await;
-    assert!(page.assert_inertia().prop("qr").unwrap().as_str().unwrap().contains("<svg"));
-    let page = app.get(&url).header("host", "localhost:8002").acting_as(&shop.owner).await;
+    let page = app
+        .get(&url)
+        .header("host", "laundry-contoh.vercel.app")
+        .acting_as(&shop.owner)
+        .await;
+    assert!(
+        page.assert_inertia()
+            .prop("qr")
+            .unwrap()
+            .as_str()
+            .unwrap()
+            .contains("<svg")
+    );
+    let page = app
+        .get(&url)
+        .header("host", "localhost:8002")
+        .acting_as(&shop.owner)
+        .await;
     assert!(page.assert_inertia().prop("qr").is_none_or(Value::is_null));
     Ok(())
 }

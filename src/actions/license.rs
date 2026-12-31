@@ -1,6 +1,6 @@
 use base64::Engine;
-use laravel::time::Dates;
 use ed25519_dalek::{Signature, Verifier, VerifyingKey};
+use laravel::time::Dates;
 
 /// Kunci publik Ed25519 untuk memverifikasi kode aktivasi LaundryOS Pro.
 /// Kunci privat pasangannya tidak pernah masuk repositori.
@@ -47,12 +47,16 @@ fn public_key_bytes() -> Option<Vec<u8>> {
 pub fn verify_license_key(raw_key: &str) -> Verification {
     let key = raw_key.trim();
     if key.len() > 4096 {
-        return Verification::Invalid("Format kode aktivasi tidak dikenal. Periksa kembali kode yang Anda terima.".into());
+        return Verification::Invalid(
+            "Format kode aktivasi tidak dikenal. Periksa kembali kode yang Anda terima.".into(),
+        );
     }
 
     let parts: Vec<&str> = key.split('.').collect();
     if parts.len() != 3 || parts[0] != "LOS1" {
-        return Verification::Invalid("Format kode aktivasi tidak dikenal. Periksa kembali kode yang Anda terima.".into());
+        return Verification::Invalid(
+            "Format kode aktivasi tidak dikenal. Periksa kembali kode yang Anda terima.".into(),
+        );
     }
 
     let engine = base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -121,12 +125,12 @@ pub fn verify_license_key(raw_key: &str) -> Verification {
         );
     }
 
-    if let Some(expires) = expires_at {
-        if expires < today_utc().as_str() {
-            return Verification::Invalid(format!(
-                "Kode aktivasi sudah kedaluwarsa pada {expires}. Perbarui dukungan Anda untuk menerima kode baru."
-            ));
-        }
+    if let Some(expires) = expires_at
+        && expires < today_utc().as_str()
+    {
+        return Verification::Invalid(format!(
+            "Kode aktivasi sudah kedaluwarsa pada {expires}. Perbarui dukungan Anda untuk menerima kode baru."
+        ));
     }
 
     Verification::Valid(LicensePayload {

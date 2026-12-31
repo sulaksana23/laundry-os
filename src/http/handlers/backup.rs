@@ -29,10 +29,7 @@ pub async fn export(Authenticated(user): Authenticated<User>) -> laravel::Result
 
     Ok(Response::new(body)
         .with_header("Content-Type", "application/json; charset=utf-8")
-        .with_header(
-            "Content-Disposition",
-            "attachment; filename=\"laundryos-backup.json\"",
-        ))
+        .with_header("Content-Disposition", "attachment; filename=\"laundryos-backup.json\""))
 }
 
 pub async fn restore(

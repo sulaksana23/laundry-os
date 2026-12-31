@@ -37,10 +37,7 @@ pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<
         .get()
         .await?;
 
-    Ok(inertia::render(
-        "Recipes/Index",
-        props! { recipes, services, items },
-    ))
+    Ok(inertia::render("Recipes/Index", props! { recipes, services, items }))
 }
 
 pub async fn store(

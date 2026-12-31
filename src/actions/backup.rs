@@ -1,6 +1,6 @@
 use laravel::db;
 use laravel::db::sqlx::AssertSqlSafe;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 /// Definisi tabel yang masuk backup (daftar putih kolom).
 /// Lisensi Pro sengaja tidak disertakan: aktivasi tidak boleh berpindah lewat backup.
@@ -92,7 +92,15 @@ const TABLE_DEFS: &[TableDef] = &[
     TableDef {
         key: "reconciliationImports",
         table: "laundry_reconciliation_imports",
-        columns: &["id", "branch_id", "file_hash", "file_name", "actor_id", "row_count", "created_at"],
+        columns: &[
+            "id",
+            "branch_id",
+            "file_hash",
+            "file_name",
+            "actor_id",
+            "row_count",
+            "created_at",
+        ],
     },
     TableDef {
         key: "reconciliationRows",
@@ -128,17 +136,43 @@ const TABLE_DEFS: &[TableDef] = &[
     TableDef {
         key: "payments",
         table: "laundry_payments",
-        columns: &["id", "branch_id", "order_id", "amount", "method", "actor_id", "received_at"],
+        columns: &[
+            "id",
+            "branch_id",
+            "order_id",
+            "amount",
+            "method",
+            "actor_id",
+            "received_at",
+        ],
     },
     TableDef {
         key: "refunds",
         table: "laundry_order_refunds",
-        columns: &["id", "branch_id", "order_id", "amount", "reason", "method", "actor_id", "created_at"],
+        columns: &[
+            "id",
+            "branch_id",
+            "order_id",
+            "amount",
+            "reason",
+            "method",
+            "actor_id",
+            "created_at",
+        ],
     },
     TableDef {
         key: "expenses",
         table: "laundry_expenses",
-        columns: &["id", "branch_id", "description", "category", "amount", "method", "incurred_at", "created_at"],
+        columns: &[
+            "id",
+            "branch_id",
+            "description",
+            "category",
+            "amount",
+            "method",
+            "incurred_at",
+            "created_at",
+        ],
     },
     TableDef {
         key: "inventoryItems",
@@ -237,9 +271,17 @@ fn cast_for(table: &str, column: &str) -> &'static str {
         "created_at" | "updated_at" | "changed_at" | "received_at" | "transaction_at" => "timestamptz",
         "due_at" | "incurred_at" | "closing_date" => "date",
         "weight_kg" | "quantity" | "min_quantity" | "quantity_delta" | "quantity_per_service_unit" => "numeric",
-        "amount" | "paid_amount" | "express_fee" | "delivery_fee" | "discount_amount"
-        | "price_per_unit" | "unit_price" | "unit_price_snapshot" | "expected_amount"
-        | "counted_amount" | "cost_amount" => "bigint",
+        "amount"
+        | "paid_amount"
+        | "express_fee"
+        | "delivery_fee"
+        | "discount_amount"
+        | "price_per_unit"
+        | "unit_price"
+        | "unit_price_snapshot"
+        | "expected_amount"
+        | "counted_amount"
+        | "cost_amount" => "bigint",
         "is_active" | "cost_basis_confirmed" => "boolean",
         "duration_minutes" | "line_number" | "row_count" => "integer",
         _ => "text",
@@ -247,10 +289,7 @@ fn cast_for(table: &str, column: &str) -> &'static str {
 }
 
 fn def_of(key: &str) -> &'static TableDef {
-    TABLE_DEFS
-        .iter()
-        .find(|def| def.key == key)
-        .expect("table def exists")
+    TABLE_DEFS.iter().find(|def| def.key == key).expect("table def exists")
 }
 
 /// Bangun backup JSON untuk satu cabang.
@@ -284,21 +323,19 @@ pub async fn build_branch_backup(branch_id: &str) -> laravel::Result<Value> {
             .map(|column| format!("{column}::text AS {column}"))
             .collect::<Vec<_>>()
             .join(", ");
-        let sql = format!(
-            "SELECT {columns} FROM {} WHERE branch_id = $1 ORDER BY 1",
-            def.table
-        );
-        let rows = db::default_connection()?.query(AssertSqlSafe(sql.clone())).bind(branch_id).select().await?;
+        let sql = format!("SELECT {columns} FROM {} WHERE branch_id = $1 ORDER BY 1", def.table);
+        let rows = db::default_connection()?
+            .query(AssertSqlSafe(sql.clone()))
+            .bind(branch_id)
+            .select()
+            .await?;
 
         let mut items = Vec::new();
         for row in rows {
             let mut object = serde_json::Map::new();
             for column in def.columns {
                 let value: Option<String> = row.try_get::<Option<String>>(*column).unwrap_or(None);
-                object.insert(
-                    (*column).to_owned(),
-                    value.map(Value::String).unwrap_or(Value::Null),
-                );
+                object.insert((*column).to_owned(), value.map(Value::String).unwrap_or(Value::Null));
             }
             items.push(Value::Object(object));
         }

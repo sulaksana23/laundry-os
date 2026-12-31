@@ -4,7 +4,7 @@ use laravel::model::create;
 use laravel::prelude::*;
 use laravel::validation::invalid;
 
-use crate::actions::license::{verify_license_key, Verification};
+use crate::actions::license::{Verification, verify_license_key};
 use crate::models::{License, User};
 
 #[laravel::input]
@@ -33,10 +33,7 @@ pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<
         None => serde_json::json!({ "active": false }),
     };
 
-    Ok(inertia::render(
-        "Settings/License",
-        props! { license, status },
-    ))
+    Ok(inertia::render("Settings/License", props! { license, status }))
 }
 
 pub async fn store(

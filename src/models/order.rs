@@ -1,6 +1,6 @@
-use laravel::prelude::*;
 use laravel::model::model;
 use laravel::numeric::Decimal;
+use laravel::prelude::*;
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use laravel::time::civil::Date;
@@ -134,7 +134,13 @@ impl Order {
     }
 
     /// Diskon tidak boleh melebihi subtotal ditambah biaya tambahan.
-    pub fn discount_allowed(quantity: Decimal, unit_price: i64, express_fee: i64, delivery_fee: i64, discount: i64) -> bool {
+    pub fn discount_allowed(
+        quantity: Decimal,
+        unit_price: i64,
+        express_fee: i64,
+        delivery_fee: i64,
+        discount: i64,
+    ) -> bool {
         let subtotal = quantity
             .to_f64()
             .map(|q| (q * unit_price as f64).round() as i64)

@@ -25,12 +25,10 @@ pub async fn index(
     Authenticated(user): Authenticated<User>,
     Query(filters): Query<CustomerFilters>,
 ) -> laravel::Result<Page> {
-    let search = filters.search.as_deref().map(|term| {
-        db::any([
-            Customer::name.contains(term),
-            Customer::phone.contains(term),
-        ])
-    });
+    let search = filters
+        .search
+        .as_deref()
+        .map(|term| db::any([Customer::name.contains(term), Customer::phone.contains(term)]));
 
     let customers = Customer::query()
         .filter(Customer::branch_id.eq(user.branch_id.clone()))
@@ -40,17 +38,11 @@ pub async fn index(
         .await?
         .appends(&filters);
 
-    Ok(inertia::render(
-        "Customers/Index",
-        props! { customers, filters },
-    ))
+    Ok(inertia::render("Customers/Index", props! { customers, filters }))
 }
 
 /// Detail pelanggan: profil + riwayat pesanan + ringkasan nilai transaksi.
-pub async fn show(
-    Authenticated(user): Authenticated<User>,
-    customer: Customer,
-) -> laravel::Result<Page> {
+pub async fn show(Authenticated(user): Authenticated<User>, customer: Customer) -> laravel::Result<Page> {
     if customer.branch_id != user.branch_id {
         laravel::abort!(404);
     }

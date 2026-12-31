@@ -78,10 +78,7 @@ pub async fn register_create() -> Page {
     inertia::render("auth/Register", props! {})
 }
 
-pub async fn register_store(
-    auth: Auth<User>,
-    Valid(input): Valid<Register>,
-) -> laravel::Result<Redirect> {
+pub async fn register_store(auth: Auth<User>, Valid(input): Valid<Register>) -> laravel::Result<Redirect> {
     let branch_id = laravel::str::uuid().to_string();
     let user_id = laravel::str::uuid().to_string();
 

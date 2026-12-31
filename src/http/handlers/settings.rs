@@ -89,9 +89,7 @@ pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<
     let branches: Vec<serde_json::Value> = branches::accessible(&user)
         .await?
         .into_iter()
-        .map(|item| {
-            serde_json::json!({ "id": item.id, "name": item.name, "active": item.id == user.branch_id })
-        })
+        .map(|item| serde_json::json!({ "id": item.id, "name": item.name, "active": item.id == user.branch_id }))
         .collect();
     let timezones: Vec<serde_json::Value> = TIMEZONES
         .iter()
@@ -221,11 +219,7 @@ pub async fn update_password(
     Authenticated(mut user): Authenticated<User>,
     Valid(input): Valid<ChangePassword>,
 ) -> laravel::Result<Redirect> {
-    if auth
-        .validate(&user.email, &input.current_password)
-        .await?
-        .is_none()
-    {
+    if auth.validate(&user.email, &input.current_password).await?.is_none() {
         laravel::validation::invalid!(current_password => "Kata sandi saat ini salah.");
     }
 
