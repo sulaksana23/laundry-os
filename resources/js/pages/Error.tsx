@@ -7,7 +7,7 @@ const messages: Record<number, string> = {
     429: 'Terlalu banyak percobaan. Tunggu sebentar lalu coba lagi.',
 };
 
-export default function Error({ status = 500 }: { status?: number }) {
+export default function ErrorPage({ status = 500 }: { status?: number }) {
     return (
         <div className="flex min-h-screen flex-col items-center justify-center gap-3 p-6 text-center">
             <p className="text-[40px] font-bold text-accent tabular-nums">{status}</p>

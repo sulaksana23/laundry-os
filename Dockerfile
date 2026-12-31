@@ -5,7 +5,7 @@
 FROM node:22-bookworm-slim AS assets
 WORKDIR /app
 COPY package.json package-lock.json ./
-RUN npm ci --no-audit --no-fund
+RUN npm ci --ignore-scripts --no-audit --no-fund
 COPY resources resources
 COPY public public
 COPY vite.config.ts tsconfig.json ./
@@ -18,7 +18,7 @@ COPY src src
 COPY database database
 COPY resources resources
 COPY public public
-RUN cargo build --release
+RUN cargo build --release --locked
 
 FROM debian:bookworm-slim AS runtime
 WORKDIR /app

@@ -7,221 +7,95 @@ use serde_json::{Value, json};
 struct TableDef {
     key: &'static str,
     table: &'static str,
-    columns: &'static [&'static str],
+    /// Nama kolom dipisah spasi.
+    columns: &'static str,
 }
 
-const TABLE_DEFS: &[TableDef] = &[
-    TableDef {
-        key: "customers",
-        table: "laundry_customers",
-        columns: &["id", "branch_id", "name", "phone", "created_at", "updated_at"],
-    },
-    TableDef {
-        key: "services",
-        table: "laundry_services",
-        columns: &[
-            "id",
-            "branch_id",
-            "name",
-            "unit",
-            "price_per_unit",
-            "is_active",
-            "description",
-            "duration_minutes",
-            "created_at",
-            "updated_at",
-        ],
-    },
-    TableDef {
-        key: "orders",
-        table: "laundry_orders",
-        columns: &[
-            "id",
-            "branch_id",
-            "customer_id",
-            "service_id",
-            "service_name_snapshot",
-            "weight_kg",
-            "quantity",
-            "unit",
-            "unit_price_snapshot",
-            "amount",
-            "paid_amount",
-            "status",
-            "due_at",
-            "received_at",
-            "updated_at",
-            "express_fee",
-            "delivery_fee",
-            "discount_amount",
-            "internal_note",
-        ],
-    },
-    TableDef {
-        key: "orderExtras",
-        table: "laundry_order_extras",
-        columns: &[
-            "id",
-            "branch_id",
-            "order_id",
-            "service_id",
-            "service_name_snapshot",
-            "quantity",
-            "unit",
-            "unit_price_snapshot",
-            "amount",
-            "created_at",
-        ],
-    },
-    TableDef {
-        key: "inventoryMovements",
-        table: "laundry_inventory_movements",
-        columns: &[
-            "id",
-            "branch_id",
-            "item_id",
-            "movement_type",
-            "quantity_delta",
-            "note",
-            "actor_id",
-            "cost_amount",
-            "order_id",
-            "created_at",
-        ],
-    },
-    TableDef {
-        key: "reconciliationImports",
-        table: "laundry_reconciliation_imports",
-        columns: &[
-            "id",
-            "branch_id",
-            "file_hash",
-            "file_name",
-            "actor_id",
-            "row_count",
-            "created_at",
-        ],
-    },
-    TableDef {
-        key: "reconciliationRows",
-        table: "laundry_reconciliation_rows",
-        columns: &[
-            "id",
-            "branch_id",
-            "import_id",
-            "line_number",
-            "transaction_at",
-            "amount",
-            "method",
-            "reference",
-            "description",
-            "status",
-            "matched_payment_id",
-            "created_at",
-        ],
-    },
-    TableDef {
-        key: "orderStatusHistory",
-        table: "laundry_order_status_history",
-        columns: &[
-            "id",
-            "branch_id",
-            "order_id",
-            "previous_status",
-            "next_status",
-            "actor_id",
-            "changed_at",
-        ],
-    },
-    TableDef {
-        key: "payments",
-        table: "laundry_payments",
-        columns: &[
-            "id",
-            "branch_id",
-            "order_id",
-            "amount",
-            "method",
-            "actor_id",
-            "received_at",
-        ],
-    },
-    TableDef {
-        key: "refunds",
-        table: "laundry_order_refunds",
-        columns: &[
-            "id",
-            "branch_id",
-            "order_id",
-            "amount",
-            "reason",
-            "method",
-            "actor_id",
-            "created_at",
-        ],
-    },
-    TableDef {
-        key: "expenses",
-        table: "laundry_expenses",
-        columns: &[
-            "id",
-            "branch_id",
-            "description",
-            "category",
-            "amount",
-            "method",
-            "incurred_at",
-            "created_at",
-        ],
-    },
-    TableDef {
-        key: "inventoryItems",
-        table: "laundry_inventory_items",
-        columns: &[
-            "id",
-            "branch_id",
-            "name",
-            "category",
-            "unit",
-            "quantity",
-            "min_quantity",
-            "unit_price",
-            "cost_basis_confirmed",
-            "created_at",
-            "updated_at",
-        ],
-    },
-    TableDef {
-        key: "serviceInventoryRecipes",
-        table: "laundry_service_inventory_recipes",
-        columns: &[
-            "id",
-            "branch_id",
-            "service_id",
-            "item_id",
-            "consume_at_status",
-            "quantity_per_service_unit",
-            "actor_id",
-            "created_at",
-            "updated_at",
-        ],
-    },
-    TableDef {
-        key: "cashClosings",
-        table: "laundry_cash_closings",
-        columns: &[
-            "id",
-            "branch_id",
-            "closing_date",
-            "expected_amount",
-            "counted_amount",
-            "note",
-            "closed_by",
-            "created_at",
-            "updated_at",
-        ],
-    },
+impl TableDef {
+    fn columns(&self) -> impl Iterator<Item = &'static str> {
+        self.columns.split_whitespace()
+    }
+}
+
+/// Kunci di berkas, nama tabel, lalu kolomnya.
+const TABLES: &[(&str, &str, &str)] = &[
+    (
+        "customers",
+        "laundry_customers",
+        "id branch_id name phone created_at updated_at",
+    ),
+    (
+        "services",
+        "laundry_services",
+        "id branch_id name unit price_per_unit is_active description duration_minutes created_at updated_at",
+    ),
+    (
+        "orders",
+        "laundry_orders",
+        "id branch_id customer_id service_id service_name_snapshot weight_kg quantity unit unit_price_snapshot amount paid_amount status due_at received_at updated_at express_fee delivery_fee discount_amount internal_note",
+    ),
+    (
+        "orderExtras",
+        "laundry_order_extras",
+        "id branch_id order_id service_id service_name_snapshot quantity unit unit_price_snapshot amount created_at",
+    ),
+    (
+        "inventoryMovements",
+        "laundry_inventory_movements",
+        "id branch_id item_id movement_type quantity_delta note actor_id cost_amount order_id created_at",
+    ),
+    (
+        "reconciliationImports",
+        "laundry_reconciliation_imports",
+        "id branch_id file_hash file_name actor_id row_count created_at",
+    ),
+    (
+        "reconciliationRows",
+        "laundry_reconciliation_rows",
+        "id branch_id import_id line_number transaction_at amount method reference description status matched_payment_id created_at",
+    ),
+    (
+        "orderStatusHistory",
+        "laundry_order_status_history",
+        "id branch_id order_id previous_status next_status actor_id changed_at",
+    ),
+    (
+        "payments",
+        "laundry_payments",
+        "id branch_id order_id amount method actor_id received_at",
+    ),
+    (
+        "refunds",
+        "laundry_order_refunds",
+        "id branch_id order_id amount reason method actor_id created_at",
+    ),
+    (
+        "expenses",
+        "laundry_expenses",
+        "id branch_id description category amount method incurred_at created_at",
+    ),
+    (
+        "inventoryItems",
+        "laundry_inventory_items",
+        "id branch_id name category unit quantity min_quantity unit_price cost_basis_confirmed created_at updated_at",
+    ),
+    (
+        "serviceInventoryRecipes",
+        "laundry_service_inventory_recipes",
+        "id branch_id service_id item_id consume_at_status quantity_per_service_unit actor_id created_at updated_at",
+    ),
+    (
+        "cashClosings",
+        "laundry_cash_closings",
+        "id branch_id closing_date expected_amount counted_amount note closed_by created_at updated_at",
+    ),
 ];
+
+fn table_defs() -> impl Iterator<Item = TableDef> {
+    TABLES
+        .iter()
+        .map(|&(key, table, columns)| TableDef { key, table, columns })
+}
 
 const DELETE_ORDER: &[&str] = &[
     "reconciliationRows",
@@ -288,8 +162,8 @@ fn cast_for(table: &str, column: &str) -> &'static str {
     }
 }
 
-fn def_of(key: &str) -> &'static TableDef {
-    TABLE_DEFS.iter().find(|def| def.key == key).expect("table def exists")
+fn def_of(key: &str) -> TableDef {
+    table_defs().find(|def| def.key == key).expect("table def exists")
 }
 
 /// Bangun backup JSON untuk satu cabang.
@@ -316,10 +190,9 @@ pub async fn build_branch_backup(branch_id: &str) -> laravel::Result<Value> {
 
     let mut tables = serde_json::Map::new();
 
-    for def in TABLE_DEFS {
+    for def in table_defs() {
         let columns = def
-            .columns
-            .iter()
+            .columns()
             .map(|column| format!("{column}::text AS {column}"))
             .collect::<Vec<_>>()
             .join(", ");
@@ -333,9 +206,9 @@ pub async fn build_branch_backup(branch_id: &str) -> laravel::Result<Value> {
         let mut items = Vec::new();
         for row in rows {
             let mut object = serde_json::Map::new();
-            for column in def.columns {
-                let value: Option<String> = row.try_get::<Option<String>>(*column).unwrap_or(None);
-                object.insert((*column).to_owned(), value.map(Value::String).unwrap_or(Value::Null));
+            for column in def.columns() {
+                let value: Option<String> = row.try_get::<Option<String>>(column).unwrap_or(None);
+                object.insert(column.to_owned(), value.map(Value::String).unwrap_or(Value::Null));
             }
             items.push(Value::Object(object));
         }
@@ -388,9 +261,7 @@ pub async fn restore_branch_backup(branch_id: &str, backup: &Value) -> laravel::
 
                 // Kolom yang belum dikenal versi backup itu memakai nilai bawaan tabel.
                 let columns: Vec<&str> = def
-                    .columns
-                    .iter()
-                    .copied()
+                    .columns()
                     .filter(|column| *column == "branch_id" || object.contains_key(*column))
                     .collect();
                 let placeholders: Vec<String> = columns
