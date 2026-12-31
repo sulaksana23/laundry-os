@@ -6,7 +6,11 @@ set -e
 # Migrasi dijalankan saat start. Kalau database belum siap, server tetap
 # dicoba start supaya /up masih bisa dijawab.
 if [ "${RUN_MIGRATIONS:-true}" = "true" ]; then
-    laundry-rust migrate --force || echo "migrate gagal; lanjut start server" >&2
+    # Dua container yang start bersamaan bisa berebut migrasi yang sama. Yang kalah
+    # menunggu sebentar lalu mencoba lagi; saat itu migrasinya sudah tercatat.
+    laundry-rust migrate --force \
+        || { sleep 3; laundry-rust migrate --force; } \
+        || echo "migrate gagal; lanjut start server" >&2
 fi
 
 exec laundry-rust serve
