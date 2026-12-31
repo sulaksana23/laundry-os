@@ -4,11 +4,13 @@ import { useState } from 'react';
 import OrderList from '@/components/OrderList';
 import { Button, ButtonLink, Card, CardHeader, EmptyState, Pagination, inputClass } from '@/components/ui';
 import AppLayout from '@/layouts/AppLayout';
-import type { CustomerNames, Order, Paginated } from '@/types';
+import { useRole } from '@/lib/role';
+import type { CustomerNames, ExtraSummaries, Order, Paginated } from '@/types';
 
 type Props = {
     orders: Paginated<Order>;
     names: CustomerNames;
+    extras: ExtraSummaries;
     today: string;
     filters: { search?: string; status?: string; due?: string; payment?: string };
 };
@@ -24,7 +26,8 @@ const statuses = [
     ['cancelled', 'Dibatalkan'],
 ];
 
-export default function OrdersIndex({ orders, filters, names, today }: Props) {
+export default function OrdersIndex({ orders, filters, names, extras, today }: Props) {
+    const { isOwner } = useRole();
     const [search, setSearch] = useState(filters.search ?? '');
     const [status, setStatus] = useState(filters.status ?? '');
     const [due, setDue] = useState(filters.due ?? '');
@@ -42,17 +45,19 @@ export default function OrdersIndex({ orders, filters, names, today }: Props) {
                     title="Daftar Pesanan"
                     description={`${orders.total ?? orders.data.length} pesanan`}
                     actions={
-                        <div className="flex gap-2">
-                            <ButtonLink href="/orders/import" variant="secondary">
-                                Impor
-                            </ButtonLink>
-                            <a
-                                href="/orders/export"
-                                className="inline-flex h-9 items-center rounded-xl border border-border bg-surface-raised px-3.5 text-[13px] font-semibold hover:bg-surface-hover"
-                            >
-                                Ekspor
-                            </a>
-                        </div>
+                        isOwner && (
+                            <div className="flex gap-2">
+                                <ButtonLink href="/orders/import" variant="secondary">
+                                    Impor
+                                </ButtonLink>
+                                <a
+                                    href="/orders/export"
+                                    className="inline-flex h-9 items-center rounded-xl border border-border bg-surface-raised px-3.5 text-[13px] font-semibold hover:bg-surface-hover"
+                                >
+                                    Ekspor
+                                </a>
+                            </div>
+                        )
                     }
                 />
 
@@ -105,7 +110,7 @@ export default function OrdersIndex({ orders, filters, names, today }: Props) {
                 {orders.data.length === 0 ? (
                     <EmptyState title="Tidak ada pesanan" description="Ubah filter atau buat pesanan baru." />
                 ) : (
-                    <OrderList orders={orders.data} names={names} today={today} />
+                    <OrderList orders={orders.data} names={names} extras={extras} today={today} />
                 )}
 
                 <Pagination links={orders.links} />

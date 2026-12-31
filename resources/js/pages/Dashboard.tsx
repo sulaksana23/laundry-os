@@ -15,18 +15,23 @@ import {
     orderStatusLabels,
 } from '@/components/ui';
 import AppLayout from '@/layouts/AppLayout';
-import type { CustomerNames, InventoryItem, Order, OrderStatus, Ranked } from '@/types';
+import { useRole } from '@/lib/role';
+import type { CustomerNames, ExtraSummaries, InventoryItem, Order, OrderStatus, Ranked } from '@/types';
 
 type Props = {
     today: string;
     active_orders: number;
     today_orders: number;
     unpaid_orders: number;
-    receivable: number;
+    /** Kosong untuk operator. */
+    receivable: number | null;
+    uncollected: number;
+    extras: ExtraSummaries;
     customers: number;
     pipeline: { status: OrderStatus; count: number }[];
-    chart: { date: string; total: number }[];
-    top_services: Ranked[];
+    /** Omzet hanya dikirim ke pemilik. */
+    chart: { date: string; total: number }[] | null;
+    top_services: Ranked[] | null;
     due: Order[];
     due_count: number;
     recent: Order[];
@@ -37,20 +42,27 @@ type Props = {
 const more = 'shrink-0 text-[13px] font-medium text-accent hover:underline';
 
 export default function Dashboard(props: Props) {
-    const { today, chart, pipeline, due, due_count, names, recent, low_stock } = props;
-    const income = chart.at(-1)?.total ?? 0;
-    const yesterday = chart.at(-2)?.total ?? 0;
+    const { today, chart, pipeline, due, due_count, names, extras, uncollected, receivable, recent, low_stock } = props;
+    const { isDesk } = useRole();
     const ready = pipeline.find((stage) => stage.status === 'ready')?.count ?? 0;
-    const chartTotal = chart.reduce((sum, day) => sum + day.total, 0);
 
     return (
         <AppLayout title="Ringkasan" description={`Kondisi cabang, ${formatDate(today)}`}>
             <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
-                <Stat
-                    label="Uang Masuk Hari Ini"
-                    value={formatRupiah(income)}
-                    hint={`Kemarin ${formatRupiah(yesterday)}`}
-                />
+                {chart ? (
+                    <Stat
+                        label="Uang Masuk Hari Ini"
+                        value={formatRupiah(chart.at(-1)?.total ?? 0)}
+                        hint={`Kemarin ${formatRupiah(chart.at(-2)?.total ?? 0)}`}
+                    />
+                ) : (
+                    <Stat
+                        label="Harus Selesai"
+                        value={due_count}
+                        hint="Jatuh tempo atau terlambat"
+                        tone={due_count > 0 ? 'text-warning' : undefined}
+                    />
+                )}
                 <Stat
                     label="Pesanan Aktif"
                     value={props.active_orders}
@@ -60,16 +72,20 @@ export default function Dashboard(props: Props) {
                 <Stat
                     label="Siap Diambil"
                     value={ready}
-                    hint={`${props.customers} pelanggan terdaftar`}
-                    href="/orders?status=ready"
+                    hint={uncollected > 0 ? `${uncollected} menunggu 3 hari lebih` : 'Belum ada yang lama menunggu'}
+                    href={isDesk ? '/orders/pickup' : '/orders?status=ready'}
                 />
-                <Stat
-                    label="Belum Dibayar"
-                    value={formatRupiah(props.receivable)}
-                    hint={`Dari ${props.unpaid_orders} pesanan`}
-                    tone={props.receivable > 0 ? 'text-warning' : undefined}
-                    href="/orders?payment=unpaid"
-                />
+                {receivable === null ? (
+                    <Stat label="Pelanggan" value={props.customers} hint="Terdaftar di cabang ini" />
+                ) : (
+                    <Stat
+                        label="Belum Dibayar"
+                        value={formatRupiah(receivable)}
+                        hint={`Dari ${props.unpaid_orders} pesanan`}
+                        tone={receivable > 0 ? 'text-warning' : undefined}
+                        href="/orders?payment=unpaid"
+                    />
+                )}
             </div>
 
             <Card className="mb-4">
@@ -105,31 +121,33 @@ export default function Dashboard(props: Props) {
                 </ol>
             </Card>
 
-            <div className="mb-4 grid gap-4 lg:grid-cols-3">
-                <Card className="lg:col-span-2">
-                    <CardHeader
-                        title="Uang Masuk 14 Hari Terakhir"
-                        description={`Jumlah ${formatRupiah(chartTotal)}`}
-                        actions={
-                            <Link href="/reports" className={more}>
-                                Laporan
-                            </Link>
-                        }
-                    />
-                    <BarChart
-                        title="Uang masuk per hari"
-                        bars={chart.map((day) => ({
-                            label: String(Number(day.date.slice(8))),
-                            detail: formatDate(day.date),
-                            value: day.total,
-                        }))}
-                    />
-                </Card>
-                <Card>
-                    <CardHeader title="Layanan Terlaris" description="30 hari terakhir" />
-                    <RankList rows={props.top_services} empty="Belum ada pesanan pada periode ini." />
-                </Card>
-            </div>
+            {chart && (
+                <div className="mb-4 grid gap-4 lg:grid-cols-3">
+                    <Card className="lg:col-span-2">
+                        <CardHeader
+                            title="Uang Masuk 14 Hari Terakhir"
+                            description={`Jumlah ${formatRupiah(chart.reduce((sum, day) => sum + day.total, 0))}`}
+                            actions={
+                                <Link href="/reports" className={more}>
+                                    Laporan
+                                </Link>
+                            }
+                        />
+                        <BarChart
+                            title="Uang masuk per hari"
+                            bars={chart.map((day) => ({
+                                label: String(Number(day.date.slice(8))),
+                                detail: formatDate(day.date),
+                                value: day.total,
+                            }))}
+                        />
+                    </Card>
+                    <Card>
+                        <CardHeader title="Layanan Terlaris" description="30 hari terakhir" />
+                        <RankList rows={props.top_services ?? []} empty="Belum ada pesanan pada periode ini." />
+                    </Card>
+                </div>
+            )}
 
             <div className="mb-4 grid gap-4 lg:grid-cols-3">
                 <Card className="lg:col-span-2">
@@ -145,7 +163,7 @@ export default function Dashboard(props: Props) {
                             description="Tidak ada pesanan yang jatuh tempo hari ini."
                         />
                     ) : (
-                        <OrderList orders={due} names={names} today={today} compact />
+                        <OrderList orders={due} names={names} extras={extras} today={today} compact />
                     )}
                 </Card>
                 <Card>
@@ -191,10 +209,10 @@ export default function Dashboard(props: Props) {
                 {recent.length === 0 ? (
                     <div className="pb-8 text-center">
                         <EmptyState title="Belum ada pesanan" description="Terima cucian pertama untuk memulai." />
-                        <ButtonLink href="/orders/new">Buat Pesanan</ButtonLink>
+                        {isDesk && <ButtonLink href="/orders/new">Buat Pesanan</ButtonLink>}
                     </div>
                 ) : (
-                    <OrderList orders={recent} names={names} today={today} />
+                    <OrderList orders={recent} names={names} extras={extras} today={today} />
                 )}
             </Card>
         </AppLayout>

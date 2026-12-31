@@ -10,7 +10,8 @@ import {
     orderCode,
     paymentStatus,
 } from '@/components/ui';
-import type { CustomerNames, Order } from '@/types';
+import { servicesText } from '@/lib/services';
+import type { CustomerNames, ExtraSummaries, Order } from '@/types';
 
 const isLate = (order: Order, today?: string) =>
     !!today && order.due_at < today && order.status !== 'completed' && order.status !== 'cancelled';
@@ -29,11 +30,13 @@ function DueDate({ order, today }: { order: Order; today?: string }) {
 export default function OrderList({
     orders,
     names,
+    extras,
     today,
     compact,
 }: {
     orders: Order[];
     names?: CustomerNames;
+    extras?: ExtraSummaries;
     today?: string;
     /** Selalu kartu, untuk kolom sempit. */
     compact?: boolean;
@@ -50,9 +53,7 @@ export default function OrderList({
                                 </span>
                                 <OrderStatusBadge status={order.status} />
                             </div>
-                            <p className="mt-0.5 truncate text-[13px] text-muted">
-                                {order.service_name_snapshot}, {formatQty(order.quantity)} {order.unit}
-                            </p>
+                            <p className="mt-0.5 truncate text-[13px] text-muted">{servicesText(order, extras)}</p>
                             <div className="mt-2 flex items-center justify-between gap-3 text-[13px]">
                                 <DueDate order={order} today={today} />
                                 <span className="font-semibold tabular-nums">{formatRupiah(order.amount)}</span>
@@ -100,6 +101,11 @@ export default function OrderList({
                                     <p className="text-[12px] text-muted tabular-nums">
                                         {formatQty(order.quantity)} {order.unit}
                                     </p>
+                                    {extras?.[order.id]?.map((extra, index) => (
+                                        <p key={index} className="text-[12px] text-muted">
+                                            + {extra.name}, {formatQty(extra.quantity)} {extra.unit}
+                                        </p>
+                                    ))}
                                 </td>
                                 <td className="px-4 py-3">
                                     <OrderStatusBadge status={order.status} />

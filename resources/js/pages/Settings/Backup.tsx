@@ -18,7 +18,7 @@ export default function SettingsBackup() {
                 <Card>
                     <CardHeader
                         title="Unduh Backup"
-                        description="JSON berisi pelanggan, layanan, pesanan, pembayaran, dan persediaan"
+                        description="JSON berisi pelanggan, layanan, pesanan, pembayaran, persediaan, dan rekonsiliasi"
                     />
                     <div className="flex flex-col gap-2 p-4 text-[13px] text-muted">
                         <p>Simpan salinan di tempat aman. Lisensi Pro tidak ikut dalam backup.</p>

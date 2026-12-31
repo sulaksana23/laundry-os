@@ -1,5 +1,5 @@
 use app::models::{
-    AuditEvent, Branch, Customer, Expense, InventoryItem, Order, OrderNotification, OrderStatus, Payment, ReconciliationRow, Service, ServiceInventoryRecipe, ServiceUnit, User, UserRole,
+    AuditEvent, Branch, Customer, Expense, InventoryItem, Order, OrderExtra, OrderNotification, OrderStatus, Payment, ReconciliationRow, Service, ServiceInventoryRecipe, ServiceUnit, User, UserRole,
 };
 use laravel::model::{create, update};
 use laravel::testing::TestResponse;
@@ -625,5 +625,305 @@ async fn a_tracking_link_opens_the_order(app: Application) -> laravel::Result<()
     let shown = page.prop("order").unwrap();
     assert_eq!(shown["id"], order.id.as_str());
     assert!(!shown.to_string().contains("RAHASIA"));
+    Ok(())
+}
+
+#[laravel::test]
+async fn each_role_opens_only_its_own_pages(app: Application) -> laravel::Result<()> {
+    let shop = Shop::open("peran").await?;
+    let cashier = staff("peran", "kasir", UserRole::Cashier).await?;
+    let operator = staff("peran", "operator", UserRole::Operator).await?;
+    let order = shop.order(&app, json!({ "paid_now": 5_000 })).await?;
+
+    let everyone = ["/", "/orders", "/orders/board", "/services", "/inventory", "/settings"];
+    let desk = ["/orders/new", "/orders/pickup", "/customers", "/finance", "/transfers"];
+    let owner = [
+        "/reports", "/reports/export", "/recipes", "/audit", "/license", "/settings/backup", "/settings/backup/export",
+        "/finance/reconciliation", "/orders/import", "/orders/export", "/customers/import", "/customers/export",
+    ];
+    for (user, level) in [(&operator, 0), (&cashier, 1), (&shop.owner, 2)] {
+        for (needed, pages) in [(0, &everyone[..]), (1, &desk[..]), (2, &owner[..])] {
+            for page in pages {
+                let response = app.get(*page).acting_as(user).await;
+                if level >= needed {
+                    response.assert_ok();
+                } else {
+                    response.assert_forbidden();
+                }
+            }
+        }
+    }
+
+    // Tamu tetap diarahkan ke halaman masuk, bukan diberi 403.
+    app.get("/reports").await.assert_redirect();
+
+    // Harga dan refund hanya pemilik; pembayaran tidak untuk operator.
+    let price = json!({ "name": "Murah", "description": "", "unit": "kg", "price_per_unit": 1, "duration_minutes": 60 });
+    app.post("/services").acting_as(&cashier).json(price).await.assert_forbidden();
+    app.post(format!("/orders/{}/refunds", order.id)).acting_as(&cashier).json(json!({})).await.assert_forbidden();
+    let pay = json!({ "amount": 1_000, "method": "cash" });
+    let url = format!("/orders/{}/payments", order.id);
+    app.post(&url).acting_as(&operator).json(pay.clone()).await.assert_forbidden();
+    app.post(&url).acting_as(&cashier).json(pay).await.assert_redirect();
+    assert_eq!((Service::query().count().await?, Payment::query().count().await?), (1, 2));
+
+    // Operator tetap bisa memajukan cucian.
+    app.post(format!("/orders/{}/status", order.id)).acting_as(&operator).await.assert_redirect();
+    let moved = Order::query().first_or_fail().await?;
+    assert_eq!(moved.status, OrderStatus::Washing);
+
+    // Omzet tidak ikut terkirim ke peramban staf.
+    for (user, bills) in [(&operator, false), (&cashier, true)] {
+        let page = app.get("/").acting_as(user).await;
+        let page = page.assert_inertia();
+        assert!(page.prop("chart").is_none_or(Value::is_null));
+        assert!(page.prop("top_services").is_none_or(Value::is_null));
+        assert_eq!(page.prop("receivable").is_some_and(Value::is_number), bills);
+    }
+    Ok(())
+}
+
+async fn second_service(branch: &str, price: i64) -> laravel::Result<Service> {
+    create!(Service {
+        id: format!("bed-{branch}"),
+        branch_id: branch.to_owned(),
+        name: "Bed Cover".to_owned(),
+        description: String::new(),
+        unit: ServiceUnit::Pcs,
+        price_per_unit: price,
+        duration_minutes: 2880,
+        is_active: true,
+    })
+    .await
+}
+
+#[laravel::test]
+async fn one_order_holds_several_services(app: Application) -> laravel::Result<()> {
+    let shop = Shop::open("banyak").await?;
+    let other = Shop::open("lain").await?;
+    let bed = second_service("banyak", 30_000).await?;
+    let extra = |service: &str, quantity: &str| json!({ "extras": [{ "service_id": service, "quantity": quantity }] });
+
+    for bad in [extra(&other.service.id, "1"), extra(&bed.id, "0"), extra(&bed.id, "1.5")] {
+        shop.try_order(&app, bad).await.assert_unprocessable();
+    }
+    assert_eq!(Order::query().count().await?, 0);
+
+    let mut body = extra(&bed.id, "2");
+    body["discount_amount"] = json!(5_000);
+    let order = shop.order(&app, body).await?;
+    assert_eq!(order.amount, 25_000 + 60_000 - 5_000);
+
+    let print = app.get(format!("/orders/{}/print", order.id)).acting_as(&shop.owner).await;
+    assert_eq!(print.assert_inertia().prop("extras").unwrap()[0]["amount"], 60_000);
+    let page = app.get(format!("/lacak?nomor={}", order.id)).await;
+    assert_eq!(page.assert_inertia().prop("order").unwrap()["service"], "Cuci Setrika, Bed Cover");
+
+    // Pendapatan terbagi ke layanannya masing-masing, jumlahnya tetap sama.
+    let page = app.get("/").acting_as(&shop.owner).await;
+    let ranked = page.assert_inertia().prop("top_services").unwrap().clone();
+    assert_eq!((&ranked[0]["name"], &ranked[0]["total"]), (&json!("Bed Cover"), &json!(60_000)));
+    assert_eq!(ranked[1]["total"], 20_000);
+
+    // Mengubah jumlah tidak menghilangkan layanan tambahan dari total.
+    app.post(format!("/orders/{}", order.id))
+        .acting_as(&shop.owner)
+        .json(json!({
+            "quantity": "3", "due_at": "2030-01-02", "express_fee": 0, "delivery_fee": 0,
+            "discount_amount": 0, "internal_note": "",
+        }))
+        .await
+        .assert_redirect();
+    let total = async || -> laravel::Result<i64> { Ok(Order::query().first_or_fail().await?.amount) };
+    assert_eq!(total().await?, 90_000);
+
+    let url = format!("/orders/{}/extras", order.id);
+    let line = json!({ "service_id": bed.id, "quantity": "1" });
+    app.post(&url).acting_as(&other.owner).json(line.clone()).await.assert_not_found();
+    app.post(&url).acting_as(&shop.owner).json(line.clone()).await.assert_redirect();
+    assert_eq!(total().await?, 120_000);
+
+    // Baris terakhir tidak bisa dihapus bila uang yang masuk sudah lebih besar dari sisanya.
+    app.post(format!("/orders/{}/payments", order.id))
+        .acting_as(&shop.owner)
+        .json(json!({ "amount": 100_000, "method": "cash" }))
+        .await
+        .assert_redirect();
+    let first = OrderExtra::query().order_by(OrderExtra::created_at.asc()).first_or_fail().await?;
+    app.post(format!("{url}/{}/delete", first.id)).acting_as(&shop.owner).await;
+    assert_eq!((total().await?, OrderExtra::query().count().await?), (120_000, 2));
+
+    // Setelah diproses, isinya terkunci.
+    app.post(format!("/orders/{}/status", order.id)).acting_as(&shop.owner).await.assert_redirect();
+    app.post(&url).acting_as(&shop.owner).json(line).await.assert_unprocessable();
+    assert_eq!(total().await?, 120_000);
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_extra_service_is_removed_before_washing(app: Application) -> laravel::Result<()> {
+    let shop = Shop::open("kurang").await?;
+    let bed = second_service("kurang", 30_000).await?;
+    let order = shop.order(&app, json!({ "extras": [{ "service_id": bed.id, "quantity": "1" }] })).await?;
+    let extra = OrderExtra::query().first_or_fail().await?;
+    app.post(format!("/orders/{}/extras/{}/delete", order.id, extra.id))
+        .acting_as(&shop.owner)
+        .await
+        .assert_redirect();
+    assert_eq!(Order::query().first_or_fail().await?.amount, 25_000);
+    assert_eq!(OrderExtra::query().count().await?, 0);
+    Ok(())
+}
+
+#[laravel::test]
+async fn stock_covers_every_service_of_the_order(app: Application) -> laravel::Result<()> {
+    let shop = Shop::open("bahan").await?;
+    let bed = second_service("bahan", 30_000).await?;
+    app.post("/inventory")
+        .acting_as(&shop.owner)
+        .json(json!({ "name": "Deterjen", "category": "Bahan", "unit": "liter", "quantity": "4" }))
+        .await
+        .assert_redirect();
+    let item = InventoryItem::query().first_or_fail().await?;
+    for service in [&shop.service.id, &bed.id] {
+        app.post("/recipes")
+            .acting_as(&shop.owner)
+            .json(json!({
+                "service_id": service, "item_id": item.id,
+                "consume_at_status": "washing", "quantity_per_service_unit": "1",
+            }))
+            .await
+            .assert_redirect();
+    }
+
+    // 2,5 kg + 2 pcs butuh 4,5 liter: masing-masing cukup, tetapi jumlahnya tidak.
+    let order = shop.order(&app, json!({ "extras": [{ "service_id": bed.id, "quantity": "2" }] })).await?;
+    let url = format!("/orders/{}/status", order.id);
+    app.post(&url).acting_as(&shop.owner).await;
+    assert_eq!(Order::query().first_or_fail().await?.status, OrderStatus::Received);
+
+    app.post(format!("/inventory/{}/movements", item.id))
+        .acting_as(&shop.owner)
+        .json(json!({ "movement_type": "purchase", "quantity_delta": "1", "note": "beli lagi" }))
+        .await
+        .assert_redirect();
+    app.post(&url).acting_as(&shop.owner).await.assert_redirect();
+    assert_eq!(Order::query().first_or_fail().await?.status, OrderStatus::Washing);
+    assert_eq!(InventoryItem::query().first_or_fail().await?.quantity, "0.5".parse().unwrap());
+    Ok(())
+}
+
+#[laravel::test]
+async fn laundry_left_behind_is_listed_longest_first(app: Application) -> laravel::Result<()> {
+    let shop = Shop::open("ambil").await?;
+    let fresh = shop.order(&app, json!({})).await?;
+    let old = shop.order(&app, json!({})).await?;
+    shop.order(&app, json!({})).await?;
+    for order in [&fresh, &old] {
+        for _ in 0..4 {
+            app.post(format!("/orders/{}/status", order.id)).acting_as(&shop.owner).await.assert_redirect();
+        }
+    }
+    let id = old.id.clone();
+    laravel::db::query!(
+        "UPDATE laundry_order_status_history SET changed_at = changed_at - INTERVAL '5 days' WHERE order_id = {id}"
+    )
+    .update()
+    .await?;
+
+    let page = app.get("/orders/pickup").acting_as(&shop.owner).await;
+    let rows = page.assert_inertia().prop("rows").unwrap().as_array().unwrap().clone();
+    let seen: Vec<_> = rows.iter().map(|row| (row["order"]["id"].as_str().unwrap(), row["days"].as_i64().unwrap())).collect();
+    assert_eq!(seen, [(old.id.as_str(), 5), (fresh.id.as_str(), 0)]);
+    assert!(rows[0]["reminded_at"].is_null());
+
+    let page = app.get("/").acting_as(&shop.owner).await;
+    assert_eq!(page.assert_inertia().prop("uncollected").unwrap(), 1);
+
+    app.post(format!("/orders/{}/notifications", old.id))
+        .acting_as(&shop.owner)
+        .json(json!({ "kind": "ready_for_pickup", "message": "Sudah siap", "recipient_phone": "081200000001" }))
+        .await
+        .assert_redirect();
+    let page = app.get("/orders/pickup").acting_as(&shop.owner).await;
+    assert!(page.assert_inertia().prop("rows").unwrap()[0]["reminded_at"].is_string());
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_backup_brings_everything_back(app: Application) -> laravel::Result<()> {
+    let shop = Shop::open("cadang").await?;
+    let bed = second_service("cadang", 30_000).await?;
+    shop.order(&app, json!({
+        "extras": [{ "service_id": bed.id, "quantity": "2" }], "paid_now": 25_000, "payment_method": "transfer",
+    }))
+    .await?;
+    app.post("/inventory")
+        .acting_as(&shop.owner)
+        .json(json!({ "name": "Deterjen", "category": "Bahan", "unit": "kg", "quantity": "6.5" }))
+        .await
+        .assert_redirect();
+    let item = InventoryItem::query().first_or_fail().await?;
+    app.post(format!("/inventory/{}/movements", item.id))
+        .acting_as(&shop.owner)
+        .json(json!({ "movement_type": "purchase", "quantity_delta": "1.25", "cost_amount": 20_000, "note": "beli" }))
+        .await
+        .assert_redirect();
+    app.post("/finance/reconciliation")
+        .acting_as(&shop.owner)
+        .json(json!({ "csv": "tanggal,nominal,metode,referensi\n2026-12-20,25000,transfer,TRX-1" }))
+        .await
+        .assert_redirect();
+    let row = ReconciliationRow::query().first_or_fail().await?;
+    let payment = Payment::query().first_or_fail().await?;
+    app.post(format!("/finance/reconciliation/{}/match", row.id))
+        .acting_as(&shop.owner)
+        .json(json!({ "payment_id": payment.id }))
+        .await
+        .assert_redirect();
+
+    let export = async || app.get("/settings/backup/export").acting_as(&shop.owner).await.json();
+    let before = export().await;
+    for part in ["orders", "orderExtras", "inventoryMovements", "reconciliationRows", "payments"] {
+        assert!(!before["tables"][part].as_array().unwrap().is_empty(), "{part}");
+    }
+
+    let restore = async |backup: &Value| {
+        app.post("/settings/backup/restore")
+            .acting_as(&shop.owner)
+            .json(json!({ "backup": backup.to_string() }))
+            .await
+    };
+    // Berkas yang terpotong atau milik cabang lain tidak boleh menyentuh data.
+    let mut broken = before.clone();
+    broken["tables"].as_object_mut().unwrap().remove("orders");
+    restore(&broken).await.assert_unprocessable();
+    let mut foreign = before.clone();
+    foreign["branch"]["id"] = json!("cabang-lain");
+    restore(&foreign).await.assert_unprocessable();
+
+    shop.order(&app, json!({})).await?;
+    restore(&before).await.assert_redirect();
+    let after = export().await;
+    for (part, rows) in before["tables"].as_object().unwrap() {
+        let sorted = |rows: &Value| {
+            let mut rows: Vec<String> = rows.as_array().unwrap().iter().map(Value::to_string).collect();
+            rows.sort();
+            rows
+        };
+        assert_eq!(sorted(rows), sorted(&after["tables"][part]), "{part}");
+    }
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_receipt_has_a_qr_only_when_customers_can_open_it(app: Application) -> laravel::Result<()> {
+    let shop = Shop::open("nota").await?;
+    let order = shop.order(&app, json!({})).await?;
+    let url = format!("/orders/{}/print", order.id);
+    let page = app.get(&url).header("host", "laundry-contoh.vercel.app").acting_as(&shop.owner).await;
+    assert!(page.assert_inertia().prop("qr").unwrap().as_str().unwrap().contains("<svg"));
+    let page = app.get(&url).header("host", "localhost:8002").acting_as(&shop.owner).await;
+    assert!(page.assert_inertia().prop("qr").is_none_or(Value::is_null));
     Ok(())
 }

@@ -13,7 +13,10 @@ pub struct RestoreBackup {
 }
 
 pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<Page> {
-    Ok(inertia::render("Settings/Backup", props! { branch_id => user.branch_id }))
+    Ok(inertia::render(
+        "Settings/Backup",
+        props! { branch_id => user.branch_id },
+    ))
 }
 
 pub async fn export(Authenticated(user): Authenticated<User>) -> laravel::Result<Response> {
@@ -47,6 +50,18 @@ pub async fn restore(
 
     if backup.get("kind").and_then(|v| v.as_str()) != Some("laundryos-branch-backup") {
         invalid!(backup => "Berkas ini bukan backup LaundryOS.");
+    }
+
+    let complete = backup["tables"].as_object().is_some_and(|tables| {
+        ["customers", "services", "orders", "payments"]
+            .iter()
+            .all(|key| tables.contains_key(*key))
+    });
+    if !complete {
+        invalid!(backup => "Berkas backup tidak lengkap. Data Anda tidak diubah.");
+    }
+    if backup["branch"]["id"].as_str() != Some(user.branch_id.as_str()) {
+        invalid!(backup => "Backup ini milik cabang lain. Pindah ke cabang itu dulu.");
     }
 
     let restored = crate::actions::backup::restore_branch_backup(&user.branch_id, &backup).await?;

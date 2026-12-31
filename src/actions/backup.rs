@@ -58,6 +58,61 @@ const TABLE_DEFS: &[TableDef] = &[
         ],
     },
     TableDef {
+        key: "orderExtras",
+        table: "laundry_order_extras",
+        columns: &[
+            "id",
+            "branch_id",
+            "order_id",
+            "service_id",
+            "service_name_snapshot",
+            "quantity",
+            "unit",
+            "unit_price_snapshot",
+            "amount",
+            "created_at",
+        ],
+    },
+    TableDef {
+        key: "inventoryMovements",
+        table: "laundry_inventory_movements",
+        columns: &[
+            "id",
+            "branch_id",
+            "item_id",
+            "movement_type",
+            "quantity_delta",
+            "note",
+            "actor_id",
+            "cost_amount",
+            "order_id",
+            "created_at",
+        ],
+    },
+    TableDef {
+        key: "reconciliationImports",
+        table: "laundry_reconciliation_imports",
+        columns: &["id", "branch_id", "file_hash", "file_name", "actor_id", "row_count", "created_at"],
+    },
+    TableDef {
+        key: "reconciliationRows",
+        table: "laundry_reconciliation_rows",
+        columns: &[
+            "id",
+            "branch_id",
+            "import_id",
+            "line_number",
+            "transaction_at",
+            "amount",
+            "method",
+            "reference",
+            "description",
+            "status",
+            "matched_payment_id",
+            "created_at",
+        ],
+    },
+    TableDef {
         key: "orderStatusHistory",
         table: "laundry_order_status_history",
         columns: &[
@@ -97,6 +152,7 @@ const TABLE_DEFS: &[TableDef] = &[
             "quantity",
             "min_quantity",
             "unit_price",
+            "cost_basis_confirmed",
             "created_at",
             "updated_at",
         ],
@@ -134,6 +190,10 @@ const TABLE_DEFS: &[TableDef] = &[
 ];
 
 const DELETE_ORDER: &[&str] = &[
+    "reconciliationRows",
+    "reconciliationImports",
+    "inventoryMovements",
+    "orderExtras",
     "orderStatusHistory",
     "refunds",
     "payments",
@@ -157,6 +217,10 @@ const INSERT_ORDER: &[&str] = &[
     "inventoryItems",
     "serviceInventoryRecipes",
     "cashClosings",
+    "orderExtras",
+    "inventoryMovements",
+    "reconciliationImports",
+    "reconciliationRows",
 ];
 
 /// Tipe SQL untuk cast parameter saat memulihkan baris backup.
@@ -169,15 +233,15 @@ fn cast_for(table: &str, column: &str) -> &'static str {
                 "uuid"
             }
         }
-        "customer_id" | "item_id" => "uuid",
-        "created_at" | "updated_at" | "changed_at" | "received_at" => "timestamptz",
+        "customer_id" | "item_id" | "import_id" | "matched_payment_id" => "uuid",
+        "created_at" | "updated_at" | "changed_at" | "received_at" | "transaction_at" => "timestamptz",
         "due_at" | "incurred_at" | "closing_date" => "date",
-        "weight_kg" | "quantity" | "min_quantity" | "quantity_per_service_unit" => "numeric",
+        "weight_kg" | "quantity" | "min_quantity" | "quantity_delta" | "quantity_per_service_unit" => "numeric",
         "amount" | "paid_amount" | "express_fee" | "delivery_fee" | "discount_amount"
         | "price_per_unit" | "unit_price" | "unit_price_snapshot" | "expected_amount"
-        | "counted_amount" => "bigint",
+        | "counted_amount" | "cost_amount" => "bigint",
         "is_active" | "cost_basis_confirmed" => "boolean",
-        "duration_minutes" => "integer",
+        "duration_minutes" | "line_number" | "row_count" => "integer",
         _ => "text",
     }
 }
@@ -265,6 +329,10 @@ pub async fn restore_branch_backup(branch_id: &str, backup: &Value) -> laravel::
         let mut restored = 0usize;
 
         for key in DELETE_ORDER {
+            // Bagian yang tidak ada di berkas (backup versi lama) dibiarkan, bukan dikosongkan.
+            if !tables_for_tx.contains_key(*key) {
+                continue;
+            }
             let def = def_of(key);
             let sql = format!("DELETE FROM {} WHERE branch_id = $1", def.table);
             tx.query(AssertSqlSafe(sql)).bind(&branch_id_owned).delete().await?;
@@ -281,7 +349,13 @@ pub async fn restore_branch_backup(branch_id: &str, backup: &Value) -> laravel::
                     continue;
                 };
 
-                let columns: Vec<&str> = def.columns.to_vec();
+                // Kolom yang belum dikenal versi backup itu memakai nilai bawaan tabel.
+                let columns: Vec<&str> = def
+                    .columns
+                    .iter()
+                    .copied()
+                    .filter(|column| *column == "branch_id" || object.contains_key(*column))
+                    .collect();
                 let placeholders: Vec<String> = columns
                     .iter()
                     .enumerate()
@@ -296,6 +370,11 @@ pub async fn restore_branch_backup(branch_id: &str, backup: &Value) -> laravel::
 
                 let mut query = tx.query(AssertSqlSafe(sql));
                 for column in &columns {
+                    // Selalu cabang yang sedang dibuka, apa pun yang tertulis di berkas.
+                    if *column == "branch_id" {
+                        query = query.bind(branch_id_owned.clone());
+                        continue;
+                    }
                     let value = object.get(*column).cloned().unwrap_or(Value::Null);
                     query = match value {
                         Value::Null => query.bind(None::<String>),

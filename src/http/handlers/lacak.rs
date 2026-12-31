@@ -78,10 +78,18 @@ async fn public_view(order: &Order) -> laravel::Result<Value> {
         .map(|step| json!({ "status": step.next_status, "at": step.changed_at }))
         .collect();
 
+    let mut services = vec![order.service_name_snapshot.clone()];
+    services.extend(
+        crate::actions::order_lines::extras(&order.id)
+            .await?
+            .into_iter()
+            .map(|extra| extra.service_name_snapshot),
+    );
+
     Ok(json!({
         "id": order.id,
         "status": order.status,
-        "service": order.service_name_snapshot,
+        "service": services.join(", "),
         "due_at": order.due_at,
         "branch": branch.map(|branch| branch.name),
         "steps": steps,

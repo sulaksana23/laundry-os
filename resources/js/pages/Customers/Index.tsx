@@ -13,6 +13,7 @@ import {
     inputClass,
 } from '@/components/ui';
 import AppLayout from '@/layouts/AppLayout';
+import { useRole } from '@/lib/role';
 import type { Customer, Paginated } from '@/types';
 
 type Props = {
@@ -21,6 +22,7 @@ type Props = {
 };
 
 export default function CustomersIndex({ customers, filters }: Props) {
+    const { isOwner } = useRole();
     const [search, setSearch] = useState(filters.search ?? '');
 
     return (
@@ -31,17 +33,19 @@ export default function CustomersIndex({ customers, filters }: Props) {
                         title="Daftar Pelanggan"
                         description={`${customers.total ?? customers.data.length} pelanggan`}
                         actions={
-                            <div className="flex gap-2">
-                                <ButtonLink href="/customers/import" variant="secondary">
-                                    Impor
-                                </ButtonLink>
-                                <a
-                                    href="/customers/export"
-                                    className="inline-flex h-9 items-center rounded-xl border border-border bg-surface-raised px-3.5 text-[13px] font-semibold hover:bg-surface-hover"
-                                >
-                                    Ekspor
-                                </a>
-                            </div>
+                            isOwner && (
+                                <div className="flex gap-2">
+                                    <ButtonLink href="/customers/import" variant="secondary">
+                                        Impor
+                                    </ButtonLink>
+                                    <a
+                                        href="/customers/export"
+                                        className="inline-flex h-9 items-center rounded-xl border border-border bg-surface-raised px-3.5 text-[13px] font-semibold hover:bg-surface-hover"
+                                    >
+                                        Ekspor
+                                    </a>
+                                </div>
+                            )
                         }
                     />
                     <form

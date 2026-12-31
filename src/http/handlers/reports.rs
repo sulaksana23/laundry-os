@@ -12,7 +12,7 @@ use crate::actions::branches;
 use crate::actions::csv::csv_cell;
 use crate::actions::time::Clock;
 use crate::models::{
-    Customer, Expense, Order, OrderRefund, OrderStatus, Payment, PaymentMethod, User,
+    Customer, Expense, Order, OrderExtra, OrderRefund, OrderStatus, Payment, PaymentMethod, User,
 };
 
 const METHODS: [PaymentMethod; 4] = [
@@ -180,13 +180,33 @@ async fn build(branch_id: &str, clock: &Clock, from: Date, to: Date) -> laravel:
         .into_iter()
         .map(|customer| (customer.id.to_string(), customer.name))
         .collect();
+    let mut extras: BTreeMap<String, Vec<OrderExtra>> = BTreeMap::new();
+    for extra in OrderExtra::query()
+        .filter(OrderExtra::branch_id.eq(branch_id.to_owned()))
+        .get()
+        .await?
+    {
+        extras
+            .entry(extra.order_id.clone())
+            .or_default()
+            .push(extra);
+    }
     let (mut services, mut customers) = (BTreeMap::new(), BTreeMap::new());
     for order in &billed {
         let service: &mut (i64, i64) = services
             .entry(order.service_name_snapshot.clone())
             .or_default();
+        // Biaya dan diskon pesanan ikut layanan pertama.
+        let extras = extras.get(&order.id).map(Vec::as_slice).unwrap_or_default();
         service.0 += 1;
-        service.1 += order.amount;
+        service.1 += order.amount - extras.iter().map(|extra| extra.amount).sum::<i64>();
+        for extra in extras {
+            let service: &mut (i64, i64) = services
+                .entry(extra.service_name_snapshot.clone())
+                .or_default();
+            service.0 += 1;
+            service.1 += extra.amount;
+        }
         let name = names
             .get(&order.customer_id.to_string())
             .cloned()

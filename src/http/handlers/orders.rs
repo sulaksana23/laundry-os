@@ -9,11 +9,12 @@ use laravel::validation::invalid;
 use serde_json::{Value, json};
 
 use crate::actions::time::Clock;
-use crate::actions::{audit, branches, order_number};
+use crate::actions::{audit, branches, order_lines, order_number, tracking_qr};
 
 use crate::models::{
-    Branch, Customer, Order, OrderRefund, OrderStatus, OrderStatusHistory, OrderUnit, Payment,
-    PaymentMethod, Service, User, can_transition,
+    Branch, Customer, NotificationKind, Order, OrderExtra, OrderNotification, OrderRefund,
+    OrderStatus, OrderStatusHistory, OrderUnit, Payment, PaymentMethod, Service, User, UserRole,
+    can_transition,
 };
 
 #[laravel::query]
@@ -25,6 +26,21 @@ pub struct OrderFilters {
     pub due: Option<String>,
     /// Filter pembayaran: `unpaid` atau `paid`.
     pub payment: Option<String>,
+}
+
+/// Batas layanan tambahan per pesanan, supaya nota tetap terbaca.
+const MAX_EXTRAS: usize = 10;
+
+/// Cucian yang siap selama ini dianggap perlu diingatkan.
+pub const PICKUP_REMINDER_DAYS: i64 = 3;
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct ExtraLine {
+    #[validate(required, label = "layanan")]
+    pub service_id: String,
+    #[validate(required, label = "jumlah")]
+    pub quantity: Decimal,
 }
 
 #[laravel::input]
@@ -55,6 +71,8 @@ pub struct StoreOrder {
     pub paid_now: i64,
     #[serde(default)]
     pub payment_method: PaymentMethod,
+    #[serde(default)]
+    pub extras: Vec<ExtraLine>,
 }
 
 #[laravel::input]
@@ -232,10 +250,11 @@ pub async fn index(
     };
 
     let names = customers_of(orders.items()).await?;
+    let extras = order_lines::extras_of(orders.items()).await?;
 
     Ok(inertia::render(
         "Orders/Index",
-        props! { orders, filters, names, today => today.to_string() },
+        props! { orders, filters, names, extras, today => today.to_string() },
     ))
 }
 
@@ -250,11 +269,12 @@ pub async fn board(Authenticated(user): Authenticated<User>) -> laravel::Result<
         .get()
         .await?;
     let names = customers_of(&orders).await?;
+    let extras = order_lines::extras_of(&orders).await?;
     let today = Clock::of(&user.branch_id).await?.today().to_string();
 
     Ok(inertia::render(
         "Orders/Board",
-        props! { orders, names, today },
+        props! { orders, names, extras, today },
     ))
 }
 
@@ -262,11 +282,14 @@ pub async fn board(Authenticated(user): Authenticated<User>) -> laravel::Result<
 pub async fn print(
     Authenticated(user): Authenticated<User>,
     order: Order,
+    request: Request,
 ) -> laravel::Result<Page> {
     if order.branch_id != user.branch_id {
         laravel::abort!(404);
     }
 
+    let qr = tracking_qr::for_order(&request, &order.id);
+    let extras = order_lines::extras(&order.id).await?;
     let branch = Branch::query()
         .filter(Branch::id.eq(order.branch_id.clone()))
         .first_or_fail()
@@ -283,7 +306,7 @@ pub async fn print(
 
     Ok(inertia::render(
         "Orders/Print",
-        props! { order, branch, customer, payments },
+        props! { order, extras, branch, customer, payments, qr },
     ))
 }
 
@@ -292,6 +315,19 @@ pub async fn show(Authenticated(user): Authenticated<User>, order: Order) -> lar
         laravel::abort!(404);
     }
 
+    // Pilihan layanan tambahan hanya perlu selama cucian belum diproses.
+    let services = match order.status {
+        OrderStatus::Received => {
+            Service::query()
+                .filter(Service::branch_id.eq(user.branch_id.clone()))
+                .filter(Service::is_active.eq(true))
+                .order_by(Service::name.asc())
+                .get()
+                .await?
+        }
+        _ => Vec::new(),
+    };
+    let extras = order_lines::extras(&order.id).await?;
     let history = OrderStatusHistory::query()
         .filter(OrderStatusHistory::order_id.eq(order.id.clone()))
         .order_by(OrderStatusHistory::changed_at.desc())
@@ -328,6 +364,8 @@ pub async fn show(Authenticated(user): Authenticated<User>, order: Order) -> lar
         "Orders/Show",
         props! {
             order,
+            extras,
+            services,
             history,
             payments,
             refunds,
@@ -371,10 +409,21 @@ pub async fn store(
         invalid!(discount_amount => "Biaya dan diskon tidak boleh negatif.");
     }
 
+    if input.extras.len() > MAX_EXTRAS {
+        invalid!(extras => format!("Maksimal {MAX_EXTRAS} layanan tambahan per pesanan."));
+    }
+    let mut extras = Vec::new();
+    for line in &input.extras {
+        let (service, amount) =
+            order_lines::checked(&user.branch_id, &line.service_id, &line.quantity).await?;
+        extras.push((service, line.quantity.clone(), amount));
+    }
+    let extras_total: i64 = extras.iter().map(|(_, _, amount)| amount).sum();
+
     if !Order::discount_allowed(
         quantity.clone(),
         service.price_per_unit,
-        input.express_fee,
+        input.express_fee + extras_total,
         input.delivery_fee,
         input.discount_amount,
     ) {
@@ -384,16 +433,12 @@ pub async fn store(
     let amount = Order::total(
         quantity.clone(),
         service.price_per_unit,
-        input.express_fee,
+        input.express_fee + extras_total,
         input.delivery_fee,
         input.discount_amount,
     );
 
-    let unit = match service.unit {
-        crate::models::ServiceUnit::Kg => OrderUnit::Kg,
-        crate::models::ServiceUnit::Pcs => OrderUnit::Pcs,
-        crate::models::ServiceUnit::Pasang => OrderUnit::Pasang,
-    };
+    let unit = order_lines::unit_of(&service);
 
     let weight_kg = if unit == OrderUnit::Kg {
         quantity.clone()
@@ -430,6 +475,10 @@ pub async fn store(
             due_at: input.due_at,
         })
         .await?;
+
+        for (service, quantity, amount) in extras {
+            order_lines::add(&user.branch_id, &order.id, &service, quantity, amount).await?;
+        }
 
         create!(OrderStatusHistory {
             id: laravel::str::uuid(),
@@ -524,7 +573,10 @@ pub async fn update(
         laravel::abort!(404);
     }
     if order.status.is_terminal() {
-        inertia::flash("error", "Pesanan yang sudah selesai atau dibatalkan tidak bisa diubah.")?;
+        inertia::flash(
+            "error",
+            "Pesanan yang sudah selesai atau dibatalkan tidak bisa diubah.",
+        )?;
         return Ok(redirect!(show, order));
     }
 
@@ -544,10 +596,11 @@ pub async fn update(
     if input.express_fee < 0 || input.delivery_fee < 0 {
         invalid!(express_fee => "Biaya tidak boleh negatif.");
     }
+    let extras_total = extras_total(&order.id).await?;
     if !Order::discount_allowed(
         input.quantity.clone(),
         order.unit_price_snapshot,
-        input.express_fee,
+        input.express_fee + extras_total,
         input.delivery_fee,
         input.discount_amount,
     ) {
@@ -557,7 +610,7 @@ pub async fn update(
     let amount = Order::total(
         input.quantity.clone(),
         order.unit_price_snapshot,
-        input.express_fee,
+        input.express_fee + extras_total,
         input.delivery_fee,
         input.discount_amount,
     );
@@ -565,7 +618,8 @@ pub async fn update(
         invalid!(discount_amount => "Total baru lebih kecil dari uang yang sudah dibayar.");
     }
 
-    let before = json!({ "amount": order.amount, "quantity": order.quantity, "due_at": order.due_at });
+    let before =
+        json!({ "amount": order.amount, "quantity": order.quantity, "due_at": order.due_at });
     let weight_kg = if order.unit == OrderUnit::Kg {
         input.quantity.clone()
     } else {
@@ -601,6 +655,172 @@ pub async fn update(
     Ok(redirect!(show, order))
 }
 
+async fn extras_total(order_id: &str) -> laravel::Result<i64> {
+    Ok(order_lines::extras(order_id)
+        .await?
+        .iter()
+        .map(|extra| extra.amount)
+        .sum())
+}
+
+/// Tambah satu layanan ke pesanan yang belum diproses.
+pub async fn add_extra(
+    Authenticated(user): Authenticated<User>,
+    mut order: Order,
+    Valid(input): Valid<ExtraLine>,
+) -> laravel::Result<Redirect> {
+    if order.branch_id != user.branch_id {
+        laravel::abort!(404);
+    }
+    if order.status != OrderStatus::Received {
+        invalid!(extras => "Layanan hanya bisa ditambah sebelum cucian diproses.");
+    }
+    if order_lines::extras(&order.id).await?.len() >= MAX_EXTRAS {
+        invalid!(extras => format!("Maksimal {MAX_EXTRAS} layanan tambahan per pesanan."));
+    }
+
+    let (service, amount) =
+        order_lines::checked(&user.branch_id, &input.service_id, &input.quantity).await?;
+    let total = order.amount + amount;
+    db::transaction(async |_| {
+        order_lines::add(
+            &user.branch_id,
+            &order.id,
+            &service,
+            input.quantity.clone(),
+            amount,
+        )
+        .await?;
+        update!(order { amount: total }).await?;
+        Ok(())
+    })
+    .await?;
+
+    audit::record(
+        &user.branch_id,
+        &user.id,
+        "order.updated",
+        "order",
+        &order.id,
+        json!({ "added": service.name, "quantity": input.quantity, "amount": total }),
+    )
+    .await?;
+
+    inertia::flash("toast", format!("{} ditambahkan.", service.name))?;
+
+    Ok(redirect!(show, order))
+}
+
+pub async fn remove_extra(
+    Authenticated(user): Authenticated<User>,
+    mut order: Order,
+    extra: OrderExtra,
+) -> laravel::Result<Redirect> {
+    if order.branch_id != user.branch_id || extra.order_id != order.id {
+        laravel::abort!(404);
+    }
+    if order.status != OrderStatus::Received {
+        inertia::flash(
+            "error",
+            "Layanan hanya bisa dihapus sebelum cucian diproses.",
+        )?;
+        return Ok(redirect!(show, order));
+    }
+    let total = order.amount - extra.amount;
+    if total < order.paid_amount {
+        inertia::flash(
+            "error",
+            "Total baru akan lebih kecil dari uang yang sudah dibayar.",
+        )?;
+        return Ok(redirect!(show, order));
+    }
+
+    db::transaction(async |_| {
+        OrderExtra::query()
+            .filter(OrderExtra::id.eq(extra.id))
+            .delete()
+            .await?;
+        update!(order { amount: total }).await?;
+        Ok(())
+    })
+    .await?;
+
+    audit::record(
+        &user.branch_id,
+        &user.id,
+        "order.updated",
+        "order",
+        &order.id,
+        json!({ "removed": extra.service_name_snapshot, "amount": total }),
+    )
+    .await?;
+
+    inertia::flash(
+        "toast",
+        format!("{} dihapus dari pesanan.", extra.service_name_snapshot),
+    )?;
+
+    Ok(redirect!(show, order))
+}
+
+/// Cucian yang sudah siap tetapi belum diambil, dari yang paling lama menunggu.
+pub async fn pickup(Authenticated(user): Authenticated<User>) -> laravel::Result<Page> {
+    let clock = Clock::of(&user.branch_id).await?;
+    let today = clock.today();
+    let orders = Order::query()
+        .filter(Order::branch_id.eq(user.branch_id.clone()))
+        .filter(Order::status.eq(OrderStatus::Ready))
+        .limit(300)
+        .get()
+        .await?;
+    let names = customers_of(&orders).await?;
+    let extras = order_lines::extras_of(&orders).await?;
+    let ids: Vec<String> = orders.iter().map(|order| order.id.clone()).collect();
+    let ready = OrderStatusHistory::query()
+        .filter(OrderStatusHistory::order_id.is_in(ids.clone()))
+        .filter(OrderStatusHistory::next_status.eq(OrderStatus::Ready))
+        .get()
+        .await?;
+    let messages = OrderNotification::query()
+        .filter(OrderNotification::order_id.is_in(ids))
+        .filter(OrderNotification::kind.eq(NotificationKind::ReadyForPickup))
+        .get()
+        .await?;
+
+    let mut rows: Vec<(i64, Value)> = orders
+        .iter()
+        .map(|order| {
+            let days = ready
+                .iter()
+                .filter(|step| step.order_id == order.id)
+                .map(|step| clock.date(step.changed_at))
+                .max()
+                .map_or(0, |since| i64::from((today - since).get_days()));
+            let reminded_at = messages
+                .iter()
+                .filter(|message| message.order_id == order.id)
+                .map(|message| message.created_at)
+                .max();
+            (
+                days,
+                json!({ "order": order, "days": days, "reminded_at": reminded_at }),
+            )
+        })
+        .collect();
+    rows.sort_by_key(|(days, _)| std::cmp::Reverse(*days));
+    let rows: Vec<Value> = rows.into_iter().map(|(_, row)| row).collect();
+    let branch_name = Branch::query()
+        .filter(Branch::id.eq(user.branch_id))
+        .first_or_fail()
+        .await?
+        .name;
+
+    Ok(inertia::render(
+        "Orders/Pickup",
+        props! { rows, names, extras, branch_name, remind_after => PICKUP_REMINDER_DAYS },
+    ))
+}
+
 pub async fn advance(
     Authenticated(user): Authenticated<User>,
     mut order: Order,
@@ -619,14 +839,8 @@ pub async fn advance(
         return Ok(redirect!(show, order));
     }
 
-    if !crate::actions::inventory::can_consume(
-        &user.branch_id,
-        &order.service_id,
-        next,
-        &order.quantity,
-    )
-    .await?
-    {
+    let lines = order_lines::lines(&order).await?;
+    if !crate::actions::inventory::can_consume(&user.branch_id, &lines, next).await? {
         inertia::flash(
             "error",
             "Stok bahan tidak cukup untuk tahap ini. Status tidak diubah.",
@@ -637,7 +851,8 @@ pub async fn advance(
     let previous = order.status;
     update!(order { status: next }).await?;
 
-    crate::actions::inventory::consume_for_status(&user.branch_id, &user.id, &order, next).await?;
+    crate::actions::inventory::consume_for_status(&user.branch_id, &user.id, &order, &lines, next)
+        .await?;
 
     create!(OrderStatusHistory {
         id: laravel::str::uuid(),
@@ -821,15 +1036,21 @@ pub async fn search(
         .get()
         .await?;
 
-    let customers = Customer::query()
-        .filter(Customer::branch_id.eq(user.branch_id))
-        .filter(db::any([
-            Customer::name.contains(term.trim()),
-            Customer::phone.contains(term.trim()),
-        ]))
-        .limit(5)
-        .get()
-        .await?;
+    // Operator tidak membuka halaman pelanggan.
+    let customers = match user.role {
+        UserRole::Operator => Vec::new(),
+        _ => {
+            Customer::query()
+                .filter(Customer::branch_id.eq(user.branch_id))
+                .filter(db::any([
+                    Customer::name.contains(term.trim()),
+                    Customer::phone.contains(term.trim()),
+                ]))
+                .limit(5)
+                .get()
+                .await?
+        }
+    };
 
     Ok(Json(
         serde_json::json!({ "orders": orders, "customers": customers }),

@@ -1,11 +1,12 @@
 import { Link, router } from '@inertiajs/react';
 import { useState } from 'react';
 
-import { Button, cn, formatDate, formatQty, formatRupiah, orderCode, orderStatusLabels } from '@/components/ui';
+import { Button, cn, formatDate, formatRupiah, orderCode, orderStatusLabels } from '@/components/ui';
 import AppLayout from '@/layouts/AppLayout';
-import type { CustomerNames, Order, OrderStatus } from '@/types';
+import { servicesText } from '@/lib/services';
+import type { CustomerNames, ExtraSummaries, Order, OrderStatus } from '@/types';
 
-type Props = { orders: Order[]; names: CustomerNames; today: string };
+type Props = { orders: Order[]; names: CustomerNames; extras: ExtraSummaries; today: string };
 
 const stages: { status: OrderStatus; action: string }[] = [
     { status: 'received', action: 'Mulai Cuci' },
@@ -15,7 +16,7 @@ const stages: { status: OrderStatus; action: string }[] = [
     { status: 'ready', action: 'Sudah Diambil' },
 ];
 
-export default function OrdersBoard({ orders, names, today }: Props) {
+export default function OrdersBoard({ orders, names, extras, today }: Props) {
     const [moving, setMoving] = useState<string | null>(null);
     const [stage, setStage] = useState<OrderStatus>(
         () => stages.find(({ status }) => orders.some((order) => order.status === status))?.status ?? 'received',
@@ -81,10 +82,7 @@ export default function OrdersBoard({ orders, names, today }: Props) {
                                                     {names[order.customer_id]?.name ?? 'Pelanggan'}
                                                 </p>
                                                 <p className="truncate text-[12px] text-muted">{orderCode(order.id)}</p>
-                                                <p className="mt-2">
-                                                    {order.service_name_snapshot}, {formatQty(order.quantity)}{' '}
-                                                    {order.unit}
-                                                </p>
+                                                <p className="mt-2">{servicesText(order, extras)}</p>
                                                 <p
                                                     className={cn(
                                                         'mt-0.5 text-[12px]',

@@ -1,6 +1,7 @@
 import { Form, Link, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 
+import { Icon } from '@/components/icons';
 import {
     Button,
     Card,
@@ -36,6 +37,8 @@ function Line({ label, value, strong }: { label: string; value: string; strong?:
     );
 }
 
+type ExtraInput = { key: number; service_id: string; quantity: string };
+
 export default function OrderNew({ customers, services, today }: Props) {
     const chosen = new URLSearchParams(usePage().url.split('?')[1]).get('pelanggan') ?? '';
     const [isNew, setIsNew] = useState(customers.length === 0);
@@ -44,18 +47,35 @@ export default function OrderNew({ customers, services, today }: Props) {
     const [due, setDue] = useState('');
     const [fees, setFees] = useState({ express_fee: '0', delivery_fee: '0', discount_amount: '0' });
     const [paid, setPaid] = useState('0');
+    const [extras, setExtras] = useState<ExtraInput[]>([]);
 
     const service = services.find((item) => item.id === serviceId);
     const subtotal = Math.round(Number(quantity) * (service?.price_per_unit ?? 0));
+    const extraLines = extras.map((extra) => {
+        const item = services.find(({ id }) => id === extra.service_id);
+        return { ...extra, item, amount: Math.round(Number(extra.quantity) * (item?.price_per_unit ?? 0)) };
+    });
     const total = Math.max(
         0,
-        subtotal + Number(fees.express_fee) + Number(fees.delivery_fee) - Number(fees.discount_amount),
+        subtotal +
+            extraLines.reduce((sum, extra) => sum + extra.amount, 0) +
+            Number(fees.express_fee) +
+            Number(fees.delivery_fee) -
+            Number(fees.discount_amount),
     );
 
     function chooseService(id: string) {
         setServiceId(id);
         const chosen = services.find((item) => item.id === id);
         if (chosen) setDue(dueDate(today, chosen.duration_minutes));
+    }
+
+    function changeExtra(key: number, changes: Partial<ExtraInput>) {
+        setExtras(extras.map((extra) => (extra.key === key ? { ...extra, ...changes } : extra)));
+        // Tanggal selesai mengikuti layanan yang paling lama.
+        const chosen = services.find((item) => item.id === changes.service_id);
+        const date = chosen && dueDate(today, chosen.duration_minutes);
+        if (date && date > due) setDue(date);
     }
 
     const tab = (active: boolean) =>
@@ -74,7 +94,15 @@ export default function OrderNew({ customers, services, today }: Props) {
                 </Link>
             }
         >
-            <Form action="/orders" method="post" className="grid items-start gap-4 lg:grid-cols-3">
+            <Form
+                action="/orders"
+                method="post"
+                transform={(data) => ({
+                    ...data,
+                    extras: extras.map(({ service_id, quantity }) => ({ service_id, quantity })),
+                })}
+                className="grid items-start gap-4 lg:grid-cols-3"
+            >
                 {({ errors, processing }) => (
                     <>
                         <div className="flex min-w-0 flex-col gap-4 lg:col-span-2">
@@ -204,6 +232,80 @@ export default function OrderNew({ customers, services, today }: Props) {
                                             />
                                         </Field>
                                     </div>
+                                    {extraLines.map(({ key, service_id, quantity, item }, index) => (
+                                        <div key={key} className="flex items-end gap-2">
+                                            <div className="min-w-0 flex-1">
+                                                <Field label={`Layanan ${index + 2}`} name={`extra_service_${key}`}>
+                                                    <select
+                                                        id={`extra_service_${key}`}
+                                                        required
+                                                        value={service_id}
+                                                        onChange={(event) =>
+                                                            changeExtra(key, { service_id: event.target.value })
+                                                        }
+                                                        className={inputClass}
+                                                    >
+                                                        <option value="">Pilih layanan</option>
+                                                        {services.map((option) => (
+                                                            <option key={option.id} value={option.id}>
+                                                                {option.name}, {formatRupiah(option.price_per_unit)}/
+                                                                {option.unit}
+                                                            </option>
+                                                        ))}
+                                                    </select>
+                                                </Field>
+                                            </div>
+                                            <div className="w-24 shrink-0">
+                                                <Field
+                                                    label={item ? `Jumlah (${item.unit})` : 'Jumlah'}
+                                                    name={`extra_quantity_${key}`}
+                                                >
+                                                    <input
+                                                        id={`extra_quantity_${key}`}
+                                                        type="number"
+                                                        inputMode="decimal"
+                                                        step={item && item.unit !== 'kg' ? '1' : '0.001'}
+                                                        min={item && item.unit !== 'kg' ? '1' : '0.001'}
+                                                        required
+                                                        value={quantity}
+                                                        onChange={(event) =>
+                                                            changeExtra(key, { quantity: event.target.value })
+                                                        }
+                                                        className={inputClass}
+                                                    />
+                                                </Field>
+                                            </div>
+                                            <button
+                                                type="button"
+                                                aria-label={`Hapus layanan ${index + 2}`}
+                                                onClick={() => setExtras(extras.filter((extra) => extra.key !== key))}
+                                                className="flex size-9 shrink-0 items-center justify-center text-muted hover:text-danger"
+                                            >
+                                                <Icon name="close" className="size-4" />
+                                            </button>
+                                        </div>
+                                    ))}
+                                    {errors.extras && (
+                                        <p className="text-[12px] text-danger" role="alert">
+                                            {errors.extras}
+                                        </p>
+                                    )}
+                                    {service && extras.length < 10 && (
+                                        <Button
+                                            type="button"
+                                            variant="secondary"
+                                            className="self-start"
+                                            onClick={() =>
+                                                setExtras([
+                                                    ...extras,
+                                                    { key: Date.now(), service_id: '', quantity: '' },
+                                                ])
+                                            }
+                                        >
+                                            <Icon name="plus" className="size-4" />
+                                            Tambah Layanan Lain
+                                        </Button>
+                                    )}
                                     <div className="grid grid-cols-3 gap-3.5">
                                         {(
                                             [
@@ -258,6 +360,16 @@ export default function OrderNew({ customers, services, today }: Props) {
                                         }
                                         value={formatRupiah(subtotal)}
                                     />
+                                    {extraLines.map(
+                                        ({ key, item, quantity, amount }) =>
+                                            item && (
+                                                <Line
+                                                    key={key}
+                                                    label={`${item.name}, ${formatQty(quantity || 0)} ${item.unit}`}
+                                                    value={formatRupiah(amount)}
+                                                />
+                                            ),
+                                    )}
                                     {Number(fees.express_fee) > 0 && (
                                         <Line label="Express" value={formatRupiah(fees.express_fee)} />
                                     )}

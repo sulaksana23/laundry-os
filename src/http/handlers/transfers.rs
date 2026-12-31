@@ -4,8 +4,8 @@ use laravel::model::create;
 use laravel::prelude::*;
 
 use crate::models::{
-    Branch, Customer, Order, OrderRefund, OrderStatus, OrderStatusHistory, OrderTransfer, Payment, Service,
-    User,
+    Branch, Customer, Order, OrderRefund, OrderStatus, OrderStatusHistory, OrderTransfer, Payment,
+    Service, User,
 };
 
 #[laravel::input]
@@ -43,7 +43,12 @@ pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<
 
     let ids: Vec<String> = transfers
         .iter()
-        .flat_map(|transfer| [transfer.from_branch_id.clone(), transfer.to_branch_id.clone()])
+        .flat_map(|transfer| {
+            [
+                transfer.from_branch_id.clone(),
+                transfer.to_branch_id.clone(),
+            ]
+        })
         .chain([user.branch_id.clone()])
         .collect();
     let branches: Vec<serde_json::Value> = Branch::query()
@@ -75,7 +80,10 @@ pub async fn store(
     }
 
     if !transferable(order.status) {
-        inertia::flash("error", "Pesanan yang sudah selesai atau dibatalkan tidak dapat dipindahkan.")?;
+        inertia::flash(
+            "error",
+            "Pesanan yang sudah selesai atau dibatalkan tidak dapat dipindahkan.",
+        )?;
         return Ok(redirect!(crate::http::handlers::orders::show, order));
     }
 
@@ -111,6 +119,30 @@ pub async fn store(
         )?;
         return Ok(redirect!(crate::http::handlers::orders::show, order));
     };
+
+    // Layanan tambahannya juga harus ada di sana.
+    let mut extras = Vec::new();
+    for extra in crate::actions::order_lines::extras(&order.id).await? {
+        let service = Service::query()
+            .filter(Service::branch_id.eq(input.to_branch_id.clone()))
+            .filter(Service::name.eq(extra.service_name_snapshot.clone()))
+            .filter(Service::is_active.eq(true))
+            .first()
+            .await?
+            .filter(|service| service.unit.label() == extra.unit.label());
+        let Some(service) = service else {
+            inertia::flash(
+                "error",
+                format!(
+                    "Layanan \"{}\" ({}) belum ada di cabang tujuan. Tambahkan dulu di cabang tersebut.",
+                    extra.service_name_snapshot,
+                    extra.unit.label()
+                ),
+            )?;
+            return Ok(redirect!(crate::http::handlers::orders::show, order));
+        };
+        extras.push((extra, service.id));
+    }
 
     // Pelanggan tujuan: pakai yang sudah ada dengan nomor sama, atau buat baru.
     let customer = Customer::query()
@@ -153,7 +185,10 @@ pub async fn store(
         .await?;
 
     for mut payment in payments {
-        laravel::model::update!(payment { branch_id: input.to_branch_id.clone() }).await?;
+        laravel::model::update!(payment {
+            branch_id: input.to_branch_id.clone()
+        })
+        .await?;
     }
 
     let refunds = OrderRefund::query()
@@ -163,7 +198,10 @@ pub async fn store(
         .await?;
 
     for mut refund in refunds {
-        laravel::model::update!(refund { branch_id: input.to_branch_id.clone() }).await?;
+        laravel::model::update!(refund {
+            branch_id: input.to_branch_id.clone()
+        })
+        .await?;
     }
 
     let history = OrderStatusHistory::query()
@@ -173,7 +211,18 @@ pub async fn store(
         .await?;
 
     for mut entry in history {
-        laravel::model::update!(entry { branch_id: input.to_branch_id.clone() }).await?;
+        laravel::model::update!(entry {
+            branch_id: input.to_branch_id.clone()
+        })
+        .await?;
+    }
+
+    for (mut extra, service_id) in extras {
+        laravel::model::update!(extra {
+            branch_id: input.to_branch_id.clone(),
+            service_id
+        })
+        .await?;
     }
 
     laravel::model::update!(order {
@@ -213,7 +262,10 @@ pub async fn store(
     )
     .await?;
 
-    inertia::flash("toast", format!("Pesanan dipindahkan ke {}.", destination.name))?;
+    inertia::flash(
+        "toast",
+        format!("Pesanan dipindahkan ke {}.", destination.name),
+    )?;
 
     Ok(redirect!(index))
 }

@@ -8,7 +8,7 @@ use laravel::validation::invalid;
 use sha2::{Digest, Sha256};
 
 use crate::actions::csv::csv_cell;
-use crate::actions::order_import::{analyze_order_csv, ImportService};
+use crate::actions::order_import::{ImportService, analyze_order_csv};
 use crate::models::{
     Customer, Order, OrderStatus, OrderStatusHistory, OrderUnit, Service, ServiceUnit, User,
 };
@@ -28,10 +28,7 @@ pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<
         .get()
         .await?;
 
-    Ok(inertia::render(
-        "Orders/Import",
-        props! { services },
-    ))
+    Ok(inertia::render("Orders/Import", props! { services }))
 }
 
 pub async fn store(
@@ -83,7 +80,9 @@ pub async fn store(
         return Ok(redirect!(index));
     }
 
-    let today = crate::actions::time::Clock::of(&user.branch_id).await?.today();
+    let today = crate::actions::time::Clock::of(&user.branch_id)
+        .await?
+        .today();
 
     for candidate in &analysis.valid {
         let due_at = match candidate.due_at.parse::<Date>() {
@@ -167,7 +166,11 @@ pub async fn store(
 
     inertia::flash(
         "toast",
-        format!("Impor selesai: {} pesanan tersimpan, {} baris bermasalah.", inserted, errors.len()),
+        format!(
+            "Impor selesai: {} pesanan tersimpan, {} baris bermasalah.",
+            inserted,
+            errors.len()
+        ),
     )?;
 
     Ok(redirect!(index))
@@ -176,13 +179,31 @@ pub async fn store(
 /// Ekspor seluruh pesanan cabang sebagai CSV.
 pub async fn export(Authenticated(user): Authenticated<User>) -> laravel::Result<Response> {
     let orders = Order::query()
-        .filter(Order::branch_id.eq(user.branch_id))
+        .filter(Order::branch_id.eq(user.branch_id.clone()))
         .order_by(Order::received_at.desc())
         .get()
         .await?;
 
+    let mut extras: std::collections::HashMap<String, Vec<String>> =
+        std::collections::HashMap::new();
+    for extra in crate::models::OrderExtra::query()
+        .filter(crate::models::OrderExtra::branch_id.eq(user.branch_id))
+        .get()
+        .await?
+    {
+        extras
+            .entry(extra.order_id.clone())
+            .or_default()
+            .push(format!(
+                "{} {} {}",
+                extra.service_name_snapshot,
+                extra.quantity,
+                extra.unit.label()
+            ));
+    }
+
     let mut out = String::from(
-        "id,layanan,jumlah,satuan,harga_satuan,total,dibayar,status,jatuh_tempo,catatan_internal\n",
+        "id,layanan,jumlah,satuan,harga_satuan,total,dibayar,status,jatuh_tempo,catatan_internal,layanan_tambahan\n",
     );
 
     for order in orders {
@@ -197,6 +218,10 @@ pub async fn export(Authenticated(user): Authenticated<User>) -> laravel::Result
             csv_cell(order.status.label(), false),
             csv_cell(&order.due_at.to_string(), false),
             csv_cell(&order.internal_note, false),
+            csv_cell(
+                &extras.remove(&order.id).unwrap_or_default().join("; "),
+                false,
+            ),
         ];
         out.push_str(&row.join(","));
         out.push('\n');
@@ -204,7 +229,10 @@ pub async fn export(Authenticated(user): Authenticated<User>) -> laravel::Result
 
     Ok(Response::new(out)
         .with_header("Content-Type", "text/csv; charset=utf-8")
-        .with_header("Content-Disposition", "attachment; filename=\"pesanan.csv\""))
+        .with_header(
+            "Content-Disposition",
+            "attachment; filename=\"pesanan.csv\"",
+        ))
 }
 
 fn _unused(_: ServiceUnit) {}

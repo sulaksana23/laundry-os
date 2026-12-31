@@ -22,10 +22,23 @@ import {
     paymentStatus,
 } from '@/components/ui';
 import AppLayout from '@/layouts/AppLayout';
-import type { Customer, Order, OrderStatus, OrderStatusHistoryEntry, Payment, Refund } from '@/types';
+import { useRole } from '@/lib/role';
+import { sendStatus } from '@/lib/whatsapp';
+import type {
+    Customer,
+    Order,
+    OrderExtra,
+    OrderStatus,
+    OrderStatusHistoryEntry,
+    Payment,
+    Refund,
+    Service,
+} from '@/types';
 
 type Props = {
     order: Order;
+    extras: OrderExtra[];
+    services: Service[];
     history: OrderStatusHistoryEntry[];
     payments: Payment[];
     refunds: Refund[];
@@ -36,13 +49,6 @@ type Props = {
 };
 
 const flow: OrderStatus[] = ['received', 'washing', 'drying', 'ironing', 'ready', 'completed'];
-
-/** Nomor lokal 08… menjadi 628… seperti yang diminta wa.me. */
-function waNumber(phone: string) {
-    const digits = phone.replace(/\D/g, '');
-    if (digits.startsWith('62')) return digits;
-    return `62${digits.replace(/^0/, '')}`;
-}
 
 function Row({ label, children, strong }: { label: string; children: React.ReactNode; strong?: boolean }) {
     return (
@@ -76,43 +82,14 @@ function Fold({ title, danger, children }: { title: string; danger?: boolean; ch
 }
 
 export default function OrderShow(props: Props) {
-    const { order, history, payments, refunds, customer, branch_name, destinations, is_owner } = props;
+    const { order, extras, services, history, payments, refunds, customer, branch_name, destinations, is_owner } =
+        props;
+    const { isDesk } = useRole();
     const remaining = order.amount - order.paid_amount;
     const refundable = order.paid_amount - refunds.reduce((sum, refund) => sum + refund.amount, 0);
     const open = order.status !== 'completed' && order.status !== 'cancelled';
     const step = flow.indexOf(order.status);
     const next = open ? flow[step + 1] : undefined;
-
-    function whatsapp() {
-        if (!customer) return;
-        const message = [
-            `Halo ${customer.name},`,
-            order.status === 'ready'
-                ? `cucian Anda di ${branch_name ?? 'laundry kami'} sudah siap diambil.`
-                : `status cucian Anda di ${branch_name ?? 'laundry kami'}: ${orderStatusLabels[order.status]}.`,
-            `Nomor pesanan: ${order.id}`,
-            ...(open || order.status === 'completed'
-                ? [remaining > 0 ? `Sisa pembayaran: ${formatRupiah(remaining)}` : 'Pembayaran: lunas']
-                : []),
-            `Cek status: ${window.location.origin}/lacak?nomor=${encodeURIComponent(order.id)}`,
-        ].join('\n');
-
-        window.open(
-            `https://wa.me/${waNumber(customer.phone)}?text=${encodeURIComponent(message)}`,
-            '_blank',
-            'noopener',
-        );
-        // WhatsApp tidak memberi kabar balik, jadi catatannya menunggu ditandai terkirim oleh staf.
-        router.post(
-            `/orders/${order.id}/notifications`,
-            {
-                kind: order.status === 'ready' ? 'ready_for_pickup' : 'status_update',
-                message,
-                recipient_phone: customer.phone,
-            },
-            { preserveScroll: true },
-        );
-    }
 
     return (
         <AppLayout
@@ -121,8 +98,8 @@ export default function OrderShow(props: Props) {
             description={orderCode(order.id)}
             actions={
                 <div className="flex flex-wrap gap-2">
-                    {customer && (
-                        <Button variant="secondary" onClick={whatsapp}>
+                    {customer && isDesk && (
+                        <Button variant="secondary" onClick={() => sendStatus(order, customer, branch_name)}>
                             <Icon name="chat" className="size-4" />
                             WhatsApp
                         </Button>
@@ -170,6 +147,31 @@ export default function OrderShow(props: Props) {
                             >
                                 {formatRupiah(Number(order.quantity) * order.unit_price_snapshot)}
                             </Row>
+                            {extras.map((extra) => (
+                                <Row
+                                    key={extra.id}
+                                    label={`${extra.service_name_snapshot}, ${formatQty(extra.quantity)} ${extra.unit} × ${formatRupiah(extra.unit_price_snapshot)}`}
+                                >
+                                    {formatRupiah(extra.amount)}
+                                    {isDesk && order.status === 'received' && (
+                                        <button
+                                            type="button"
+                                            aria-label={`Hapus ${extra.service_name_snapshot}`}
+                                            onClick={() =>
+                                                window.confirm(`Hapus ${extra.service_name_snapshot} dari pesanan?`) &&
+                                                router.post(
+                                                    `/orders/${order.id}/extras/${extra.id}/delete`,
+                                                    {},
+                                                    { preserveScroll: true },
+                                                )
+                                            }
+                                            className="ml-3 font-medium text-danger hover:underline"
+                                        >
+                                            Hapus
+                                        </button>
+                                    )}
+                                </Row>
+                            ))}
                             {order.express_fee > 0 && <Row label="Express">{formatRupiah(order.express_fee)}</Row>}
                             {order.delivery_fee > 0 && <Row label="Antar">{formatRupiah(order.delivery_fee)}</Row>}
                             {order.discount_amount > 0 && (
@@ -193,12 +195,16 @@ export default function OrderShow(props: Props) {
                             {customer && (
                                 <>
                                     <Row label="Nama">
-                                        <Link
-                                            href={`/customers/${customer.id}`}
-                                            className="font-medium text-accent hover:underline"
-                                        >
-                                            {customer.name}
-                                        </Link>
+                                        {isDesk ? (
+                                            <Link
+                                                href={`/customers/${customer.id}`}
+                                                className="font-medium text-accent hover:underline"
+                                            >
+                                                {customer.name}
+                                            </Link>
+                                        ) : (
+                                            customer.name
+                                        )}
                                     </Row>
                                     <Row label="Telepon">{customer.phone}</Row>
                                 </>
@@ -207,12 +213,14 @@ export default function OrderShow(props: Props) {
                             <Row label="Jatuh tempo">{formatDate(order.due_at)}</Row>
                             {branch_name && <Row label="Cabang">{branch_name}</Row>}
                         </dl>
-                        <Link
-                            href={`/orders/${order.id}/notifications`}
-                            className="block border-t border-border px-4 py-3 text-[13px] font-medium text-accent hover:bg-surface-hover"
-                        >
-                            Riwayat pesan ke pelanggan
-                        </Link>
+                        {isDesk && (
+                            <Link
+                                href={`/orders/${order.id}/notifications`}
+                                className="block border-t border-border px-4 py-3 text-[13px] font-medium text-accent hover:bg-surface-hover"
+                            >
+                                Riwayat pesan ke pelanggan
+                            </Link>
+                        )}
                     </Card>
 
                     <Card>
@@ -255,93 +263,149 @@ export default function OrderShow(props: Props) {
                                     </p>
                                 )}
                             </div>
-                            <Fold title="Ubah Pesanan">
-                                <Form
-                                    key={`${order.amount}-${order.due_at}-${order.internal_note}`}
-                                    action={`/orders/${order.id}`}
-                                    method="post"
-                                    options={{ preserveScroll: true }}
-                                    className="flex flex-col gap-3"
-                                >
-                                    {({ errors, processing }) => (
-                                        <>
-                                            <div className="grid grid-cols-2 gap-3">
-                                                <Field
-                                                    label={`Jumlah (${order.unit})`}
-                                                    name="quantity"
-                                                    error={errors.quantity}
-                                                    hint={
-                                                        order.status === 'received'
-                                                            ? undefined
-                                                            : 'Terkunci setelah cucian diproses.'
-                                                    }
-                                                >
-                                                    <input
-                                                        id="quantity"
+                            {isDesk && (
+                                <Fold title="Ubah Pesanan">
+                                    <Form
+                                        key={`${order.amount}-${order.due_at}-${order.internal_note}`}
+                                        action={`/orders/${order.id}`}
+                                        method="post"
+                                        options={{ preserveScroll: true }}
+                                        className="flex flex-col gap-3"
+                                    >
+                                        {({ errors, processing }) => (
+                                            <>
+                                                <div className="grid grid-cols-2 gap-3">
+                                                    <Field
+                                                        label={`Jumlah (${order.unit})`}
                                                         name="quantity"
-                                                        type="number"
-                                                        step={order.unit === 'kg' ? '0.001' : '1'}
-                                                        min={order.unit === 'kg' ? '0.001' : '1'}
-                                                        required
-                                                        readOnly={order.status !== 'received'}
-                                                        defaultValue={Number(order.quantity)}
-                                                        className={cn(inputClass, 'read-only:bg-surface-hover')}
-                                                    />
-                                                </Field>
-                                                <Field label="Tanggal selesai" name="due_at" error={errors.due_at}>
-                                                    <input
-                                                        id="due_at"
-                                                        name="due_at"
-                                                        type="date"
-                                                        required
-                                                        defaultValue={order.due_at}
-                                                        className={inputClass}
-                                                    />
-                                                </Field>
-                                            </div>
-                                            <div className="grid grid-cols-3 gap-3">
-                                                {(
-                                                    [
-                                                        ['express_fee', 'Express'],
-                                                        ['delivery_fee', 'Antar'],
-                                                        ['discount_amount', 'Diskon'],
-                                                    ] as const
-                                                ).map(([name, label]) => (
-                                                    <Field key={name} label={label} name={name} error={errors[name]}>
+                                                        error={errors.quantity}
+                                                        hint={
+                                                            order.status === 'received'
+                                                                ? undefined
+                                                                : 'Terkunci setelah cucian diproses.'
+                                                        }
+                                                    >
                                                         <input
-                                                            id={name}
-                                                            name={name}
+                                                            id="quantity"
+                                                            name="quantity"
                                                             type="number"
-                                                            min="0"
+                                                            step={order.unit === 'kg' ? '0.001' : '1'}
+                                                            min={order.unit === 'kg' ? '0.001' : '1'}
                                                             required
-                                                            defaultValue={order[name]}
+                                                            readOnly={order.status !== 'received'}
+                                                            defaultValue={Number(order.quantity)}
+                                                            className={cn(inputClass, 'read-only:bg-surface-hover')}
+                                                        />
+                                                    </Field>
+                                                    <Field label="Tanggal selesai" name="due_at" error={errors.due_at}>
+                                                        <input
+                                                            id="due_at"
+                                                            name="due_at"
+                                                            type="date"
+                                                            required
+                                                            defaultValue={order.due_at}
                                                             className={inputClass}
                                                         />
                                                     </Field>
-                                                ))}
-                                            </div>
-                                            <Field
-                                                label="Catatan internal"
-                                                name="internal_note"
-                                                error={errors.internal_note}
-                                            >
-                                                <textarea
-                                                    id="internal_note"
+                                                </div>
+                                                <div className="grid grid-cols-3 gap-3">
+                                                    {(
+                                                        [
+                                                            ['express_fee', 'Express'],
+                                                            ['delivery_fee', 'Antar'],
+                                                            ['discount_amount', 'Diskon'],
+                                                        ] as const
+                                                    ).map(([name, label]) => (
+                                                        <Field
+                                                            key={name}
+                                                            label={label}
+                                                            name={name}
+                                                            error={errors[name]}
+                                                        >
+                                                            <input
+                                                                id={name}
+                                                                name={name}
+                                                                type="number"
+                                                                min="0"
+                                                                required
+                                                                defaultValue={order[name]}
+                                                                className={inputClass}
+                                                            />
+                                                        </Field>
+                                                    ))}
+                                                </div>
+                                                <Field
+                                                    label="Catatan internal"
                                                     name="internal_note"
-                                                    rows={2}
-                                                    maxLength={500}
-                                                    defaultValue={order.internal_note}
-                                                    className={`${inputClass} h-auto py-2`}
-                                                />
-                                            </Field>
-                                            <Button type="submit" variant="secondary" loading={processing}>
-                                                Simpan Perubahan
-                                            </Button>
-                                        </>
-                                    )}
-                                </Form>
-                            </Fold>
-                            {destinations.length > 0 && (
+                                                    error={errors.internal_note}
+                                                >
+                                                    <textarea
+                                                        id="internal_note"
+                                                        name="internal_note"
+                                                        rows={2}
+                                                        maxLength={500}
+                                                        defaultValue={order.internal_note}
+                                                        className={`${inputClass} h-auto py-2`}
+                                                    />
+                                                </Field>
+                                                <Button type="submit" variant="secondary" loading={processing}>
+                                                    Simpan Perubahan
+                                                </Button>
+                                            </>
+                                        )}
+                                    </Form>
+                                </Fold>
+                            )}
+                            {isDesk && order.status === 'received' && services.length > 0 && extras.length < 10 && (
+                                <Fold title="Tambah Layanan Lain">
+                                    <Form
+                                        key={extras.length}
+                                        action={`/orders/${order.id}/extras`}
+                                        method="post"
+                                        options={{ preserveScroll: true }}
+                                        className="flex flex-col gap-3"
+                                    >
+                                        {({ errors, processing }) => (
+                                            <>
+                                                <Field
+                                                    label="Layanan"
+                                                    name="extra_service"
+                                                    error={errors.service_id ?? errors.extras}
+                                                >
+                                                    <select
+                                                        id="extra_service"
+                                                        name="service_id"
+                                                        required
+                                                        className={inputClass}
+                                                    >
+                                                        {services.map((service) => (
+                                                            <option key={service.id} value={service.id}>
+                                                                {service.name}, {formatRupiah(service.price_per_unit)}/
+                                                                {service.unit}
+                                                            </option>
+                                                        ))}
+                                                    </select>
+                                                </Field>
+                                                <Field label="Jumlah" name="extra_quantity" error={errors.quantity}>
+                                                    <input
+                                                        id="extra_quantity"
+                                                        name="quantity"
+                                                        type="number"
+                                                        step="0.001"
+                                                        min="0.001"
+                                                        required
+                                                        className={inputClass}
+                                                    />
+                                                </Field>
+                                                <Button type="submit" variant="secondary" loading={processing}>
+                                                    Tambahkan
+                                                </Button>
+                                            </>
+                                        )}
+                                    </Form>
+                                </Fold>
+                            )}
+                            {isDesk && destinations.length > 0 && (
                                 <Fold title="Pindahkan ke Cabang Lain">
                                     <Form
                                         action={`/orders/${order.id}/transfer`}
@@ -423,7 +487,7 @@ export default function OrderShow(props: Props) {
                                 </Row>
                             )}
                         </dl>
-                        {order.status !== 'cancelled' && remaining > 0 && (
+                        {isDesk && order.status !== 'cancelled' && remaining > 0 && (
                             <Form
                                 key={remaining}
                                 action={`/orders/${order.id}/payments`}
@@ -483,7 +547,7 @@ export default function OrderShow(props: Props) {
                         )}
                     </Card>
 
-                    {order.status === 'cancelled' && refundable > 0 && (
+                    {is_owner && order.status === 'cancelled' && refundable > 0 && (
                         <Card>
                             <CardHeader
                                 title="Kembalikan Uang"

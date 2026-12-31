@@ -4,9 +4,16 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Icon, type IconName } from '@/components/icons';
 import Toast from '@/components/Toast';
 import { cn, orderCode } from '@/components/ui';
-import type { SharedProps } from '@/types';
+import type { SharedProps, UserRole } from '@/types';
 
-type NavItem = { name: string; href: string; icon: IconName };
+/** `roles` kosong berarti menu untuk semua staf. */
+type NavItem = { name: string; href: string; icon: IconName; roles?: UserRole[] };
+
+const desk: UserRole[] = ['owner', 'cashier'];
+const owner: UserRole[] = ['owner'];
+
+const allowed = (items: NavItem[], role?: UserRole) =>
+    items.filter((item) => !item.roles || (role && item.roles.includes(role)));
 
 const navigation: { title: string; items: NavItem[] }[] = [
     {
@@ -15,8 +22,9 @@ const navigation: { title: string; items: NavItem[] }[] = [
             { name: 'Ringkasan', href: '/', icon: 'home' },
             { name: 'Pesanan', href: '/orders', icon: 'receipt' },
             { name: 'Papan Produksi', href: '/orders/board', icon: 'board' },
-            { name: 'Pelanggan', href: '/customers', icon: 'users' },
-            { name: 'Transfer Cabang', href: '/transfers', icon: 'transfer' },
+            { name: 'Belum Diambil', href: '/orders/pickup', icon: 'clock', roles: desk },
+            { name: 'Pelanggan', href: '/customers', icon: 'users', roles: desk },
+            { name: 'Transfer Cabang', href: '/transfers', icon: 'transfer', roles: desk },
         ],
     },
     {
@@ -24,21 +32,21 @@ const navigation: { title: string; items: NavItem[] }[] = [
         items: [
             { name: 'Layanan', href: '/services', icon: 'tag' },
             { name: 'Persediaan', href: '/inventory', icon: 'box' },
-            { name: 'Resep', href: '/recipes', icon: 'flask' },
+            { name: 'Resep', href: '/recipes', icon: 'flask', roles: owner },
         ],
     },
     {
         title: 'Keuangan',
         items: [
-            { name: 'Kas & Pengeluaran', href: '/finance', icon: 'wallet' },
-            { name: 'Rekonsiliasi', href: '/finance/reconciliation', icon: 'scale' },
-            { name: 'Laporan', href: '/reports', icon: 'chart' },
+            { name: 'Kas & Pengeluaran', href: '/finance', icon: 'wallet', roles: desk },
+            { name: 'Rekonsiliasi', href: '/finance/reconciliation', icon: 'scale', roles: owner },
+            { name: 'Laporan', href: '/reports', icon: 'chart', roles: owner },
         ],
     },
     {
         title: 'Sistem',
         items: [
-            { name: 'Audit Log', href: '/audit', icon: 'history' },
+            { name: 'Audit Log', href: '/audit', icon: 'history', roles: owner },
             { name: 'Pengaturan', href: '/settings', icon: 'settings' },
         ],
     },
@@ -47,7 +55,7 @@ const navigation: { title: string; items: NavItem[] }[] = [
 const shortcuts: NavItem[] = [
     { name: 'Ringkasan', href: '/', icon: 'home' },
     { name: 'Pesanan', href: '/orders', icon: 'receipt' },
-    { name: 'Baru', href: '/orders/new', icon: 'plus' },
+    { name: 'Baru', href: '/orders/new', icon: 'plus', roles: desk },
     { name: 'Papan', href: '/orders/board', icon: 'board' },
 ];
 
@@ -194,13 +202,18 @@ export default function AppLayout({
 }) {
     const { props, url } = usePage<SharedProps>();
     const user = props.auth.user;
+    const role = user?.role;
+    const menu = navigation
+        .map((group) => ({ ...group, items: allowed(group.items, role) }))
+        .filter((group) => group.items.length > 0);
+    const quick = allowed(shortcuts, role);
     const [open, setOpen] = useState(false);
     const path = url.split('?')[0];
     const active = currentItem(
         path,
-        navigation.flatMap((group) => group.items),
+        menu.flatMap((group) => group.items),
     );
-    const activeShortcut = currentItem(path, shortcuts);
+    const activeShortcut = currentItem(path, quick);
 
     return (
         <>
@@ -233,7 +246,7 @@ export default function AppLayout({
                     </div>
 
                     <nav className="flex-1 overflow-y-auto px-3 pb-3" aria-label="Navigasi utama">
-                        {navigation.map((group) => (
+                        {menu.map((group) => (
                             <div key={group.title} className="mt-3 first:mt-0">
                                 <p className="px-3 pb-1 text-[12px] font-medium text-muted">{group.title}</p>
                                 <ul className="flex flex-col gap-0.5">
@@ -294,13 +307,15 @@ export default function AppLayout({
                         <GlobalSearch />
                         <div className="ml-auto flex items-center gap-2.5">
                             <ThemeButton />
-                            <Link
-                                href="/orders/new"
-                                className="hidden h-9 items-center gap-1.5 rounded-xl bg-accent px-3.5 text-[13px] font-semibold text-accent-foreground hover:opacity-90 md:inline-flex"
-                            >
-                                <Icon name="plus" className="size-4" />
-                                Pesanan Baru
-                            </Link>
+                            {quick.some((item) => item.href === '/orders/new') && (
+                                <Link
+                                    href="/orders/new"
+                                    className="hidden h-9 items-center gap-1.5 rounded-xl bg-accent px-3.5 text-[13px] font-semibold text-accent-foreground hover:opacity-90 md:inline-flex"
+                                >
+                                    <Icon name="plus" className="size-4" />
+                                    Pesanan Baru
+                                </Link>
+                            )}
                         </div>
                     </header>
 
@@ -319,9 +334,9 @@ export default function AppLayout({
 
                 <nav
                     aria-label="Jalan pintas"
-                    className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 border-t border-border bg-surface pb-[env(safe-area-inset-bottom)] md:hidden"
+                    className="fixed inset-x-0 bottom-0 z-20 grid auto-cols-fr grid-flow-col border-t border-border bg-surface pb-[env(safe-area-inset-bottom)] md:hidden"
                 >
-                    {shortcuts.map((item) => (
+                    {quick.map((item) => (
                         <Link
                             key={item.href}
                             href={item.href}

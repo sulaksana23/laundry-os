@@ -1,9 +1,17 @@
 import { Head, Link } from '@inertiajs/react';
 
 import { Button, formatDate, formatDateTime, formatQty, formatRupiah, paymentMethodLabels } from '@/components/ui';
-import type { Branch, Customer, Order, Payment } from '@/types';
+import type { Branch, Customer, Order, OrderExtra, Payment } from '@/types';
 
-type Props = { order: Order; branch: Branch; customer: Customer | null; payments: Payment[] };
+type Props = {
+    order: Order;
+    extras: OrderExtra[];
+    branch: Branch;
+    customer: Customer | null;
+    payments: Payment[];
+    /** SVG buatan server; kosong bila aplikasi belum punya alamat yang bisa dibuka pelanggan. */
+    qr: string | null;
+};
 
 function Line({ label, value, bold }: { label: string; value: string; bold?: boolean }) {
     return (
@@ -17,7 +25,7 @@ function Line({ label, value, bold }: { label: string; value: string; bold?: boo
 const rule = 'my-2 border-t border-dashed border-black';
 
 /** Nota 80 mm. Selalu hitam di atas putih, apa pun temanya. */
-export default function OrderPrint({ order, branch, customer, payments }: Props) {
+export default function OrderPrint({ order, extras, branch, customer, payments, qr }: Props) {
     const remaining = order.amount - order.paid_amount;
 
     return (
@@ -50,6 +58,15 @@ export default function OrderPrint({ order, branch, customer, payments }: Props)
                         label={`${formatQty(order.quantity)} ${order.unit} × ${formatRupiah(order.unit_price_snapshot)}`}
                         value={formatRupiah(Number(order.quantity) * order.unit_price_snapshot)}
                     />
+                    {extras.map((extra) => (
+                        <div key={extra.id}>
+                            <p>{extra.service_name_snapshot}</p>
+                            <Line
+                                label={`${formatQty(extra.quantity)} ${extra.unit} × ${formatRupiah(extra.unit_price_snapshot)}`}
+                                value={formatRupiah(extra.amount)}
+                            />
+                        </div>
+                    ))}
                     {order.express_fee > 0 && <Line label="Express" value={formatRupiah(order.express_fee)} />}
                     {order.delivery_fee > 0 && <Line label="Antar" value={formatRupiah(order.delivery_fee)} />}
                     {order.discount_amount > 0 && (
@@ -71,6 +88,15 @@ export default function OrderPrint({ order, branch, customer, payments }: Props)
                     )}
                     <div className={rule} />
                     <p className="text-center">Tunjukkan nota ini saat mengambil cucian. Terima kasih.</p>
+                    {qr && (
+                        <div className="mt-2 text-center">
+                            <div
+                                className="mx-auto size-[30mm] [&>svg]:size-full"
+                                dangerouslySetInnerHTML={{ __html: qr.replace(/^<\?xml[^>]*\?>/, '') }}
+                            />
+                            <p>Pindai untuk cek status cucian</p>
+                        </div>
+                    )}
                 </article>
             </div>
         </>

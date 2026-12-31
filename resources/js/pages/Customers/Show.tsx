@@ -14,11 +14,12 @@ import {
     inputClass,
 } from '@/components/ui';
 import AppLayout from '@/layouts/AppLayout';
-import type { Customer, Order } from '@/types';
+import type { Customer, ExtraSummaries, Order } from '@/types';
 
 type Props = {
     customer: Customer;
     orders: Order[];
+    extras: ExtraSummaries;
     total_orders: number;
     total_spent: number;
     total_unpaid: number;
@@ -28,6 +29,7 @@ type Props = {
 export default function CustomersShow({
     customer,
     orders,
+    extras,
     total_orders,
     total_spent,
     total_unpaid,
@@ -112,7 +114,7 @@ export default function CustomersShow({
                             description="Pesanan pelanggan ini akan muncul di sini."
                         />
                     ) : (
-                        <OrderList orders={orders} compact />
+                        <OrderList orders={orders} extras={extras} compact />
                     )}
                 </Card>
             </div>

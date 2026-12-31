@@ -9,13 +9,13 @@
 [![React](https://img.shields.io/badge/React-19-61dafb?logo=react&logoColor=white)](https://react.dev/)
 [![Tailwind](https://img.shields.io/badge/Tailwind_CSS-v4-38bdf8?logo=tailwindcss&logoColor=white)](https://tailwindcss.com/)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17-4169e1?logo=postgresql&logoColor=white)](https://www.postgresql.org/)
-![License](https://img.shields.io/badge/License-MIT-16a34a)
+[![License](https://img.shields.io/badge/License-MIT-16a34a)](LICENSE)
 
 </div>
 
 ![Halaman Ringkasan LaundryOS](docs/images/ringkasan.png)
 
-[Tampilan](#tampilan) | [Fitur](#fitur) | [Memulai](#memulai) | [Alur utama](#alur-utama) | [Arsitektur](#arsitektur) | [Aturan domain](#aturan-domain) | [Batas saat ini](#batas-saat-ini)
+[English](README.en.md) | [Tampilan](#tampilan) | [Fitur](#fitur) | [Memulai](#memulai) | [Alur utama](#alur-utama) | [Arsitektur](#arsitektur) | [Aturan domain](#aturan-domain) | [Batas saat ini](#batas-saat-ini)
 
 Semua gambar di halaman ini diambil dari aplikasi yang berjalan dengan data contoh.
 
@@ -65,8 +65,9 @@ Catat pengeluaran, tutup kasir setiap hari, lalu bandingkan penerimaan dengan pe
 
 | Modul | Yang bisa dilakukan |
 | --- | --- |
-| **Pesanan** | Terima cucian per kg/pcs/pasang, daftarkan pelanggan baru dan catat uang muka di formulir yang sama, hitung total dengan biaya express/antar dan diskon, majukan status satu tahap, catat pembayaran penuh/sebagian, ubah tanggal, biaya, diskon, dan catatan sebelum selesai, batalkan dengan alasan, catat refund, cetak nota 80 mm, cari dan filter |
+| **Pesanan** | Terima cucian per kg/pcs/pasang, daftarkan pelanggan baru dan catat uang muka di formulir yang sama, hitung total dengan biaya express/antar dan diskon, beberapa layanan dalam satu pesanan, majukan status satu tahap, catat pembayaran penuh/sebagian, ubah tanggal, biaya, diskon, dan catatan sebelum selesai, batalkan dengan alasan, catat refund, cetak nota 80 mm dengan QR pelacakan, cari dan filter |
 | **Papan produksi** | Pesanan aktif per tahap, penanda terlambat, dan tombol ke tahap berikutnya |
+| **Belum diambil** | Cucian siap yang belum dijemput, yang paling lama menunggu di atas |
 | **Pelanggan** | Data kontak dengan dedup nomor per cabang, ubah data, jumlah yang belum dibayar, riwayat transaksi, impor/ekspor CSV |
 | **Layanan** | Katalog harga per satuan, durasi pengerjaan, aktif/nonaktif; harga di-snapshot ke pesanan agar nota lama tidak berubah |
 | **Persediaan** | Bahan operasional yang bisa diubah, ledger mutasi (saldo awal, pembelian, pemakaian, penyesuaian), peringatan stok menipis |
@@ -75,6 +76,7 @@ Catat pengeluaran, tutup kasir setiap hari, lalu bandingkan penerimaan dengan pe
 | **Transfer cabang** | Pindahkan pesanan beserta pembayaran, refund, dan riwayat ke cabang lain |
 | **Notifikasi** | Buka WhatsApp dengan pesan status yang sudah terisi, simpan riwayatnya, tandai terkirim |
 | **Laporan** | Rentang tanggal ≤366 hari, perbandingan periode sebelumnya, grafik penerimaan, layanan terlaris, pelanggan teratas, refund, rekap lintas cabang |
+| **Hak akses** | Pemilik membuka semuanya; kasir mengurus pesanan, pelanggan, dan kas; operator hanya produksi dan stok |
 | **Pengaturan** | Profil usaha, zona waktu, tambah dan pindah cabang, peran staf, reset kata sandi staf, ganti kata sandi sendiri |
 | **Audit log** | Jejak aksi penting: status pesanan, pemakaian bahan, transfer, impor, rekonsiliasi, backup |
 | **Backup** | Ekspor dan pulihkan data operasional cabang dalam JSON (transaksional) |
@@ -92,8 +94,8 @@ Catat pengeluaran, tutup kasir setiap hari, lalu bandingkan penerimaan dengan pe
 ### Instalasi
 
 ```bash
-git clone https://github.com/sulaksana23/laundry.git
-cd laundry
+git clone https://github.com/sulaksana23/laundry-os.git
+cd laundry-os
 
 # 1. Database
 docker compose up -d
@@ -145,11 +147,11 @@ Modular monolith: satu proses Rust melayani halaman Inertia dan API, dengan Post
 | --- | --- |
 | `src/routes` | Definisi rute web dan API |
 | `src/http/handlers` | Handler per modul: validasi input, cek izin, panggil aksi, kembalikan halaman Inertia |
-| `src/http/middleware` | `HandleInertiaRequests` (props bersama), `ensure_active` (akun nonaktif dikeluarkan) |
+| `src/http/middleware` | `HandleInertiaRequests` (props bersama), `ensure_active` (akun nonaktif dikeluarkan), `front_desk` dan `owner_only` (hak akses per peran) |
 | `src/models` | Model tabel + enum domain (`OrderStatus`, `OrderUnit`, `PaymentMethod`, …) |
 | `src/actions` | Logika lintas modul: audit, persediaan (resep), CSV, impor, rekonsiliasi, backup, lisensi |
 | `resources/js` | Halaman Inertia + komponen UI |
-| `database/migrations` | Migrasi Rust: 22 tabel `laundry_*` + sessions/cache/jobs |
+| `database/migrations` | Migrasi Rust: 23 tabel `laundry_*` + sessions/cache/jobs |
 
 ## Alur utama
 
@@ -185,7 +187,7 @@ Halaman `/lacak` tidak butuh login. Pelanggan memasukkan kode pesanan; yang tamp
 ## Struktur proyek
 
 ```
-laundry/
+laundry-os/
 ├── src/
 │   ├── main.rs              titik masuk + global allocator
 │   ├── app.rs               bootstrap: routing, auth, inertia, middleware
@@ -199,7 +201,7 @@ laundry/
 │   ├── config/              database, cors, services
 │   └── testing.rs           helper test
 ├── database/
-│   ├── migrations/          migrasi Rust (22 tabel laundry_* + sessions/cache/jobs)
+│   ├── migrations/          migrasi Rust (23 tabel laundry_* + sessions/cache/jobs)
 │   └── seeders/
 ├── resources/
 │   ├── js/                  halaman Inertia, layout, komponen UI, tipe
@@ -236,6 +238,7 @@ laundry/
 | Ringkasan | `/` | KPI, tahap produksi, grafik 14 hari, jatuh tempo, stok menipis |
 | Pesanan | `/orders`, `/orders/new`, `/orders/{id}`, `/orders/{id}/print` | buat, filter, detail, riwayat status, pembayaran, batal, refund |
 | Papan produksi | `/orders/board` | pesanan aktif per tahap |
+| Belum diambil | `/orders/pickup` | cucian siap yang belum dijemput |
 | Impor/ekspor pesanan | `/orders/import`, `/orders/export` | CSV maks 100 baris, anti-duplikat per hash SHA-256 |
 | Pelanggan | `/customers`, `/customers/import`, `/customers/export` | dedup nomor telepon |
 | Layanan | `/services` | katalog harga + snapshot |
@@ -260,7 +263,7 @@ cargo test --offline --test domain
 cargo test --offline --test features
 ```
 
-`features` menjalankan 21 alur lewat HTTP dan PostgreSQL, antara lain pesanan dengan uang muka, refund, isolasi antar usaha, stok desimal, dan halaman lacak. Tiap test memakai database sementara yang dibuat dari `DATABASE_URL`.
+`features` menjalankan 28 alur lewat HTTP dan PostgreSQL, antara lain pesanan dengan uang muka, refund, isolasi antar usaha, hak akses tiap peran, pemulihan backup, stok desimal, dan halaman lacak. Tiap test memakai database sementara yang dibuat dari `DATABASE_URL`.
 
 `domain` menguji aturan domain: transisi status satu tahap, status terminal, perhitungan total dengan pembulatan, batas diskon, status pembayaran, dan label berbahasa Indonesia.
 
@@ -273,4 +276,4 @@ cargo test --offline --test features
 
 ## Lisensi
 
-MIT, © 2026 Bali Tech Solution.
+[MIT](LICENSE), © 2026 Bali Tech Solution.

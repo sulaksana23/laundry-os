@@ -62,6 +62,7 @@ pub async fn show(
         .get()
         .await?;
 
+    let extras = crate::actions::order_lines::extras_of(&orders).await?;
     let total_orders = orders.len();
     let total_spent: i64 = orders
         .iter()
@@ -80,6 +81,7 @@ pub async fn show(
         props! {
             customer,
             orders,
+            extras,
             total_orders,
             total_spent,
             total_unpaid,

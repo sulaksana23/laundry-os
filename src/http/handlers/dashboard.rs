@@ -5,7 +5,7 @@ use laravel::time::ToSpan;
 use serde_json::{Value, json};
 
 use crate::actions::time::Clock;
-use crate::models::{Customer, InventoryItem, Order, OrderStatus, User};
+use crate::models::{Customer, InventoryItem, Order, OrderStatus, User, UserRole};
 
 /// Panjang grafik penerimaan.
 const CHART_DAYS: i64 = 14;
@@ -77,10 +77,16 @@ pub async fn show(Authenticated(user): Authenticated<User>) -> laravel::Result<P
 
     let since = today - 29.days();
     let top_services: Vec<Value> = db::query!(
-        "SELECT service_name_snapshot AS name, COUNT(*)::bigint AS orders, SUM(amount)::bigint AS total \
+        "SELECT name, COUNT(*)::bigint AS orders, SUM(total)::bigint AS total FROM ( \
+         SELECT id, service_name_snapshot AS name, amount - COALESCE((SELECT SUM(extra.amount) \
+         FROM laundry_order_extras AS extra WHERE extra.order_id = laundry_orders.id), 0) AS total \
          FROM laundry_orders WHERE branch_id = {branch} AND status <> 'cancelled' \
          AND (received_at AT TIME ZONE 'UTC' AT TIME ZONE {zone})::date >= {since} \
-         GROUP BY service_name_snapshot ORDER BY total DESC LIMIT 5"
+         UNION ALL SELECT o.id, extra.service_name_snapshot, extra.amount \
+         FROM laundry_order_extras AS extra JOIN laundry_orders AS o ON o.id = extra.order_id \
+         WHERE o.branch_id = {branch} AND o.status <> 'cancelled' \
+         AND (o.received_at AT TIME ZONE 'UTC' AT TIME ZONE {zone})::date >= {since} \
+         ) AS line GROUP BY name ORDER BY total DESC LIMIT 5"
     )
     .select()
     .await?
@@ -125,12 +131,28 @@ pub async fn show(Authenticated(user): Authenticated<User>) -> laravel::Result<P
         .await?;
     let names = super::orders::customers_of(due.iter().chain(&recent)).await?;
 
+    let extras = crate::actions::order_lines::extras_of(due.iter().chain(&recent)).await?;
+    // Siap sejak beberapa hari lalu tetapi belum diambil.
+    let limit = today - super::orders::PICKUP_REMINDER_DAYS.days();
+    let uncollected = db::query!(
+        "SELECT COUNT(*)::bigint AS total FROM laundry_orders WHERE branch_id = {branch} AND status = 'ready' \
+         AND (SELECT MAX(changed_at) AT TIME ZONE 'UTC' AT TIME ZONE {zone} FROM laundry_order_status_history AS step \
+         WHERE step.order_id = laundry_orders.id AND step.next_status = 'ready')::date <= {limit}"
+    )
+    .select()
+    .await?
+    .first()
+    .map_or(Ok(0), |row| row.try_get::<i64>("total"))?;
+
     let low_stock: Vec<InventoryItem> = InventoryItem::query()
         .filter(InventoryItem::branch_id.eq(branch))
         .filter(InventoryItem::quantity.le(InventoryItem::min_quantity))
         .order_by(InventoryItem::name.asc())
         .get()
         .await?;
+
+    // Omzet hanya untuk pemilik; tagihan untuk pemilik dan kasir.
+    let sees_bills = user.role != UserRole::Operator;
 
     Ok(inertia::render(
         "Dashboard",
@@ -139,11 +161,13 @@ pub async fn show(Authenticated(user): Authenticated<User>) -> laravel::Result<P
             active_orders => total("active")?,
             today_orders => total("today")?,
             unpaid_orders => total("unpaid")?,
-            receivable => total("receivable")?,
+            receivable => sees_bills.then_some(total("receivable")?),
+            uncollected,
+            extras,
             customers,
             pipeline,
-            chart,
-            top_services,
+            chart => user.is_owner().then_some(chart),
+            top_services => user.is_owner().then_some(top_services),
             due,
             due_count,
             recent,

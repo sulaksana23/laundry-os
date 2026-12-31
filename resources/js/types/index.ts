@@ -148,3 +148,17 @@ export interface Ranked {
     orders: number;
     total: number;
 }
+
+/** Layanan kedua dan seterusnya pada satu pesanan. */
+export interface OrderExtra {
+    id: string;
+    service_id: string;
+    service_name_snapshot: string;
+    quantity: string | number;
+    unit: OrderUnit;
+    unit_price_snapshot: number;
+    amount: number;
+}
+
+/** Ringkasan layanan tambahan, dikunci dengan nomor pesanannya. */
+export type ExtraSummaries = Record<string, { name: string; quantity: string | number; unit: OrderUnit }[]>;

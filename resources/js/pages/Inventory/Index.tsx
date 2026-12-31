@@ -13,6 +13,7 @@ import {
     inputClass,
 } from '@/components/ui';
 import AppLayout from '@/layouts/AppLayout';
+import { useRole } from '@/lib/role';
 import type { InventoryItem, InventoryMovement } from '@/types';
 
 type Props = {
@@ -28,6 +29,7 @@ const movementLabels: Record<string, string> = {
 };
 
 export default function InventoryIndex({ items, movements }: Props) {
+    const { isOwner } = useRole();
     const [itemId, setItemId] = useState(items[0]?.id ?? '');
     const [type, setType] = useState('purchase');
     const [editing, setEditing] = useState<InventoryItem | null>(null);
@@ -39,7 +41,12 @@ export default function InventoryIndex({ items, movements }: Props) {
                 <Card className="lg:col-span-2">
                     <CardHeader title="Daftar Bahan" />
                     {items.length === 0 ? (
-                        <EmptyState title="Belum ada bahan" description="Tambahkan bahan di formulir samping." />
+                        <EmptyState
+                            title="Belum ada bahan"
+                            description={
+                                isOwner ? 'Tambahkan bahan di formulir samping.' : 'Pemilik belum mengisi daftar bahan.'
+                            }
+                        />
                     ) : (
                         <div className="overflow-x-auto">
                             <table className="w-full text-[13px]">
@@ -49,8 +56,10 @@ export default function InventoryIndex({ items, movements }: Props) {
                                         <th className="px-4 py-2.5 font-medium">Kategori</th>
                                         <th className="px-4 py-2.5 text-right font-medium">Stok</th>
                                         <th className="px-4 py-2.5 text-right font-medium">Minimum</th>
-                                        <th className="px-4 py-2.5 text-right font-medium">Harga satuan</th>
-                                        <th className="px-4 py-2.5 text-right font-medium">Aksi</th>
+                                        {isOwner && (
+                                            <th className="px-4 py-2.5 text-right font-medium">Harga satuan</th>
+                                        )}
+                                        {isOwner && <th className="px-4 py-2.5 text-right font-medium">Aksi</th>}
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -68,19 +77,23 @@ export default function InventoryIndex({ items, movements }: Props) {
                                                 <td className="px-4 py-2.5 text-right tabular-nums">
                                                     {formatQty(item.min_quantity)} {item.unit}
                                                 </td>
-                                                <td className="px-4 py-2.5 text-right tabular-nums">
-                                                    {formatRupiah(item.unit_price)}
-                                                </td>
-                                                <td className="px-4 py-2.5 text-right">
-                                                    <button
-                                                        type="button"
-                                                        aria-label={`Ubah ${item.name}`}
-                                                        onClick={() => setEditing(item)}
-                                                        className="font-medium text-accent hover:underline"
-                                                    >
-                                                        Ubah
-                                                    </button>
-                                                </td>
+                                                {isOwner && (
+                                                    <td className="px-4 py-2.5 text-right tabular-nums">
+                                                        {formatRupiah(item.unit_price)}
+                                                    </td>
+                                                )}
+                                                {isOwner && (
+                                                    <td className="px-4 py-2.5 text-right">
+                                                        <button
+                                                            type="button"
+                                                            aria-label={`Ubah ${item.name}`}
+                                                            onClick={() => setEditing(item)}
+                                                            className="font-medium text-accent hover:underline"
+                                                        >
+                                                            Ubah
+                                                        </button>
+                                                    </td>
+                                                )}
                                             </tr>
                                         );
                                     })}
@@ -269,67 +282,74 @@ export default function InventoryIndex({ items, movements }: Props) {
                             </Form>
                         </Card>
                     )}
-                    <Card>
-                        <CardHeader title="Tambah Bahan" />
-                        <Form action="/inventory" method="post" resetOnSuccess className="flex flex-col gap-3.5 p-4">
-                            {({ errors, processing }) => (
-                                <>
-                                    <Field label="Nama bahan" name="name" error={errors.name}>
-                                        <input id="name" name="name" required className={inputClass} />
-                                    </Field>
-                                    <div className="grid grid-cols-2 gap-2">
-                                        <Field label="Kategori" name="category" error={errors.category}>
-                                            <input id="category" name="category" required className={inputClass} />
+                    {isOwner && (
+                        <Card>
+                            <CardHeader title="Tambah Bahan" />
+                            <Form
+                                action="/inventory"
+                                method="post"
+                                resetOnSuccess
+                                className="flex flex-col gap-3.5 p-4"
+                            >
+                                {({ errors, processing }) => (
+                                    <>
+                                        <Field label="Nama bahan" name="name" error={errors.name}>
+                                            <input id="name" name="name" required className={inputClass} />
                                         </Field>
-                                        <Field label="Satuan" name="unit" error={errors.unit}>
-                                            <input
-                                                id="unit"
-                                                name="unit"
-                                                required
-                                                className={inputClass}
-                                                placeholder="liter"
-                                            />
-                                        </Field>
-                                    </div>
-                                    <div className="grid grid-cols-3 gap-2">
-                                        <Field label="Stok" name="quantity" error={errors.quantity}>
-                                            <input
-                                                id="quantity"
-                                                name="quantity"
-                                                type="number"
-                                                step="0.001"
-                                                defaultValue={0}
-                                                className={inputClass}
-                                            />
-                                        </Field>
-                                        <Field label="Minimum" name="min_quantity" error={errors.min_quantity}>
-                                            <input
-                                                id="min_quantity"
-                                                name="min_quantity"
-                                                type="number"
-                                                step="0.001"
-                                                defaultValue={0}
-                                                className={inputClass}
-                                            />
-                                        </Field>
-                                        <Field label="Harga satuan" name="unit_price" error={errors.unit_price}>
-                                            <input
-                                                id="unit_price"
-                                                name="unit_price"
-                                                type="number"
-                                                min="0"
-                                                defaultValue={0}
-                                                className={inputClass}
-                                            />
-                                        </Field>
-                                    </div>
-                                    <Button type="submit" loading={processing}>
-                                        Simpan
-                                    </Button>
-                                </>
-                            )}
-                        </Form>
-                    </Card>
+                                        <div className="grid grid-cols-2 gap-2">
+                                            <Field label="Kategori" name="category" error={errors.category}>
+                                                <input id="category" name="category" required className={inputClass} />
+                                            </Field>
+                                            <Field label="Satuan" name="unit" error={errors.unit}>
+                                                <input
+                                                    id="unit"
+                                                    name="unit"
+                                                    required
+                                                    className={inputClass}
+                                                    placeholder="liter"
+                                                />
+                                            </Field>
+                                        </div>
+                                        <div className="grid grid-cols-3 gap-2">
+                                            <Field label="Stok" name="quantity" error={errors.quantity}>
+                                                <input
+                                                    id="quantity"
+                                                    name="quantity"
+                                                    type="number"
+                                                    step="0.001"
+                                                    defaultValue={0}
+                                                    className={inputClass}
+                                                />
+                                            </Field>
+                                            <Field label="Minimum" name="min_quantity" error={errors.min_quantity}>
+                                                <input
+                                                    id="min_quantity"
+                                                    name="min_quantity"
+                                                    type="number"
+                                                    step="0.001"
+                                                    defaultValue={0}
+                                                    className={inputClass}
+                                                />
+                                            </Field>
+                                            <Field label="Harga satuan" name="unit_price" error={errors.unit_price}>
+                                                <input
+                                                    id="unit_price"
+                                                    name="unit_price"
+                                                    type="number"
+                                                    min="0"
+                                                    defaultValue={0}
+                                                    className={inputClass}
+                                                />
+                                            </Field>
+                                        </div>
+                                        <Button type="submit" loading={processing}>
+                                            Simpan
+                                        </Button>
+                                    </>
+                                )}
+                            </Form>
+                        </Card>
+                    )}
                 </div>
             </div>
 
