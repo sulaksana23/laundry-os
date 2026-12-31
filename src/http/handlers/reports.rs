@@ -11,9 +11,7 @@ use serde::Serialize;
 use crate::actions::branches;
 use crate::actions::csv::csv_cell;
 use crate::actions::time::Clock;
-use crate::models::{
-    Customer, Expense, Order, OrderExtra, OrderRefund, OrderStatus, Payment, PaymentMethod, User,
-};
+use crate::models::{Customer, Expense, Order, OrderExtra, OrderRefund, OrderStatus, Payment, PaymentMethod, User};
 
 const METHODS: [PaymentMethod; 4] = [
     PaymentMethod::Cash,
@@ -89,11 +87,7 @@ fn length(from: Date, to: Date) -> i64 {
 fn ranked(rows: BTreeMap<String, (i64, i64)>) -> Vec<RankRow> {
     let mut rows: Vec<RankRow> = rows
         .into_iter()
-        .map(|(name, (orders, total))| RankRow {
-            name,
-            orders,
-            total,
-        })
+        .map(|(name, (orders, total))| RankRow { name, orders, total })
         .collect();
     rows.sort_by_key(|row| std::cmp::Reverse(row.total));
     rows.truncate(8);
@@ -153,10 +147,7 @@ async fn build(branch_id: &str, clock: &Clock, from: Date, to: Date) -> laravel:
         if in_range(date) {
             received += payment.amount;
             *buckets.entry(bucket(date)).or_default() += payment.amount;
-            if let Some(row) = by_method
-                .iter_mut()
-                .find(|row| row.method == payment.method.label())
-            {
+            if let Some(row) = by_method.iter_mut().find(|row| row.method == payment.method.label()) {
                 row.total += payment.amount;
             }
         } else if date >= previous_from && date < from {
@@ -186,31 +177,21 @@ async fn build(branch_id: &str, clock: &Clock, from: Date, to: Date) -> laravel:
         .get()
         .await?
     {
-        extras
-            .entry(extra.order_id.clone())
-            .or_default()
-            .push(extra);
+        extras.entry(extra.order_id.clone()).or_default().push(extra);
     }
     let (mut services, mut customers) = (BTreeMap::new(), BTreeMap::new());
     for order in &billed {
-        let service: &mut (i64, i64) = services
-            .entry(order.service_name_snapshot.clone())
-            .or_default();
+        let service: &mut (i64, i64) = services.entry(order.service_name_snapshot.clone()).or_default();
         // Biaya dan diskon pesanan ikut layanan pertama.
         let extras = extras.get(&order.id).map(Vec::as_slice).unwrap_or_default();
         service.0 += 1;
         service.1 += order.amount - extras.iter().map(|extra| extra.amount).sum::<i64>();
         for extra in extras {
-            let service: &mut (i64, i64) = services
-                .entry(extra.service_name_snapshot.clone())
-                .or_default();
+            let service: &mut (i64, i64) = services.entry(extra.service_name_snapshot.clone()).or_default();
             service.0 += 1;
             service.1 += extra.amount;
         }
-        let name = names
-            .get(&order.customer_id.to_string())
-            .cloned()
-            .unwrap_or_default();
+        let name = names.get(&order.customer_id.to_string()).cloned().unwrap_or_default();
         let customer: &mut (i64, i64) = customers.entry(name).or_default();
         customer.0 += 1;
         customer.1 += order.amount;
@@ -255,16 +236,11 @@ pub async fn index(
                 .filter(|payment| (from..=to).contains(&clock.date(payment.received_at)))
                 .map(|payment| payment.amount)
                 .sum();
-            branch_rows.push(
-                serde_json::json!({ "id": branch.id, "name": branch.name, "income": income }),
-            );
+            branch_rows.push(serde_json::json!({ "id": branch.id, "name": branch.name, "income": income }));
         }
     }
 
-    Ok(inertia::render(
-        "Reports/Index",
-        props! { report, branch_rows },
-    ))
+    Ok(inertia::render("Reports/Index", props! { report, branch_rows }))
 }
 
 /// Ekspor laporan untuk rentang tanggal sebagai CSV.
@@ -278,22 +254,14 @@ pub async fn export(
 
     let mut out = format!(
         "metrik,nilai\nperiode,{from} s/d {to}\njumlah_pesanan,{}\ntotal_tagihan,{}\npenerimaan,{}\nrefund,{}\npengeluaran,{}\nbersih,{}\n",
-        report.order_count,
-        report.gross,
-        report.received,
-        report.refunded,
-        report.expense_total,
-        report.net,
+        report.order_count, report.gross, report.received, report.refunded, report.expense_total, report.net,
     );
 
     out.push_str("\nmetode,total\n");
     for row in &report.by_method {
         out.push_str(&format!("{},{}\n", csv_cell(row.method, false), row.total));
     }
-    for (title, rows) in [
-        ("layanan", &report.services),
-        ("pelanggan", &report.customers),
-    ] {
+    for (title, rows) in [("layanan", &report.services), ("pelanggan", &report.customers)] {
         out.push_str(&format!("\n{title},pesanan,total\n"));
         for row in rows {
             out.push_str(&format!(
@@ -311,8 +279,5 @@ pub async fn export(
 
     Ok(Response::new(out)
         .with_header("Content-Type", "text/csv; charset=utf-8")
-        .with_header(
-            "Content-Disposition",
-            "attachment; filename=\"laporan.csv\"",
-        ))
+        .with_header("Content-Disposition", "attachment; filename=\"laporan.csv\""))
 }

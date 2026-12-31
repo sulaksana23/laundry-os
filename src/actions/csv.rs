@@ -69,10 +69,7 @@ pub fn parse_csv(text: &str) -> ParsedCsv {
         };
     }
 
-    let headers = raw_rows[0]
-        .iter()
-        .map(|header| header.trim().to_lowercase())
-        .collect();
+    let headers = raw_rows[0].iter().map(|header| header.trim().to_lowercase()).collect();
 
     let rows = raw_rows[1..]
         .iter()

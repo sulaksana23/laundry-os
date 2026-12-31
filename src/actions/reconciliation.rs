@@ -57,9 +57,7 @@ fn parse_local_timestamp(value: &str) -> Option<String> {
         None => (0, 0, 0),
     };
 
-    Some(format!(
-        "{date_part}T{hours:02}:{minutes:02}:{seconds:02}+08:00"
-    ))
+    Some(format!("{date_part}T{hours:02}:{minutes:02}:{seconds:02}+08:00"))
 }
 
 fn normalize_header(header: &str) -> String {
@@ -91,10 +89,7 @@ pub fn parse_reconciliation_csv(text: &str) -> Result<ParseResult, String> {
 
     let headers: Vec<String> = parsed.headers.iter().map(|h| normalize_header(h)).collect();
 
-    let date_index = column_index(
-        &headers,
-        &["tanggal", "date", "datetime", "waktu", "tanggal_transaksi"],
-    );
+    let date_index = column_index(&headers, &["tanggal", "date", "datetime", "waktu", "tanggal_transaksi"]);
     let amount_index = column_index(&headers, &["nominal", "jumlah", "amount", "nilai"]);
     let method_index = column_index(&headers, &["metode", "method", "channel"]);
     let reference_index = column_index(
@@ -103,12 +98,9 @@ pub fn parse_reconciliation_csv(text: &str) -> Result<ParseResult, String> {
     );
     let description_index = column_index(&headers, &["keterangan", "description", "deskripsi", "memo"]);
 
-    let (Some(date_index), Some(amount_index), Some(method_index)) =
-        (date_index, amount_index, method_index)
-    else {
+    let (Some(date_index), Some(amount_index), Some(method_index)) = (date_index, amount_index, method_index) else {
         return Err(
-            "Kolom wajib: tanggal, nominal (angka Rupiah tanpa titik/koma), dan metode (transfer/qris)."
-                .into(),
+            "Kolom wajib: tanggal, nominal (angka Rupiah tanpa titik/koma), dan metode (transfer/qris).".into(),
         );
     };
 

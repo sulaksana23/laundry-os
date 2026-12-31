@@ -1,11 +1,11 @@
 use laravel::auth::{Authenticate, RedirectIfAuthenticated};
 use laravel::prelude::*;
 
-use crate::http::middleware::{ensure_active, front_desk, owner_only};
 use crate::http::handlers::{
     audit, backup, customer_import, customers, dashboard, diag, finance, inventory, lacak, license, notifications,
     order_import, orders, recipes, reconciliation, reports, services, sessions, settings, transfers,
 };
+use crate::http::middleware::{ensure_active, front_desk, owner_only};
 
 pub fn routes(route: &mut Router) {
     route.middleware(RedirectIfAuthenticated).group(|route| {
@@ -55,7 +55,10 @@ pub fn routes(route: &mut Router) {
             route.post("/finance/cash-closing", finance::close_cash);
             route.get("/orders/{order}/notifications", notifications::index);
             route.post("/orders/{order}/notifications", notifications::store);
-            route.post("/orders/{order}/notifications/{order_notification}", notifications::update);
+            route.post(
+                "/orders/{order}/notifications/{order_notification}",
+                notifications::update,
+            );
             route.get("/transfers", transfers::index);
             route.post("/orders/{order}/transfer", transfers::store);
             route.get("/orders/pickup", orders::pickup);
@@ -78,8 +81,14 @@ pub fn routes(route: &mut Router) {
             route.post("/inventory/{inventory_item}", inventory::update);
             route.get("/finance/reconciliation", reconciliation::index);
             route.post("/finance/reconciliation", reconciliation::store);
-            route.post("/finance/reconciliation/{reconciliation_row}/match", reconciliation::match_row);
-            route.post("/finance/reconciliation/{reconciliation_row}/ignore", reconciliation::ignore_row);
+            route.post(
+                "/finance/reconciliation/{reconciliation_row}/match",
+                reconciliation::match_row,
+            );
+            route.post(
+                "/finance/reconciliation/{reconciliation_row}/ignore",
+                reconciliation::ignore_row,
+            );
             route.post("/finance/expenses/{expense}/delete", finance::delete_expense);
             route.get("/reports", reports::index);
             route.get("/reports/export", reports::export);

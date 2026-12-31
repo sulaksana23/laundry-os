@@ -38,9 +38,7 @@ async fn cash_refunds(branch_id: &str, clock: &Clock, day: Date) -> laravel::Res
         .get()
         .await?
         .iter()
-        .filter(|refund| {
-            refund.method == PaymentMethod::Cash && clock.date(refund.created_at) == day
-        })
+        .filter(|refund| refund.method == PaymentMethod::Cash && clock.date(refund.created_at) == day)
         .map(|refund| refund.amount)
         .sum())
 }
@@ -71,9 +69,7 @@ pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<
 
     let cash_in: i64 = payments
         .iter()
-        .filter(|payment| {
-            payment.method == PaymentMethod::Cash && clock.date(payment.received_at) == today
-        })
+        .filter(|payment| payment.method == PaymentMethod::Cash && clock.date(payment.received_at) == today)
         .map(|payment| payment.amount)
         .sum();
 
@@ -139,8 +135,7 @@ pub async fn close_cash(
     let cash_in: i64 = payments
         .iter()
         .filter(|payment| {
-            payment.method == PaymentMethod::Cash
-                && clock.date(payment.received_at) == input.closing_date
+            payment.method == PaymentMethod::Cash && clock.date(payment.received_at) == input.closing_date
         })
         .map(|payment| payment.amount)
         .sum();
@@ -152,9 +147,7 @@ pub async fn close_cash(
 
     let cash_out: i64 = expenses
         .iter()
-        .filter(|expense| {
-            expense.method == PaymentMethod::Cash && expense.incurred_at == input.closing_date
-        })
+        .filter(|expense| expense.method == PaymentMethod::Cash && expense.incurred_at == input.closing_date)
         .map(|expense| expense.amount)
         .sum();
 
@@ -196,10 +189,7 @@ pub async fn close_cash(
 }
 
 /// Hapus pengeluaran yang salah catat. Isinya tetap tersimpan di audit log.
-pub async fn delete_expense(
-    Authenticated(user): Authenticated<User>,
-    expense: Expense,
-) -> laravel::Result<Redirect> {
+pub async fn delete_expense(Authenticated(user): Authenticated<User>, expense: Expense) -> laravel::Result<Redirect> {
     if !user.is_owner() {
         laravel::abort!(403, "Hanya pemilik yang dapat menghapus pengeluaran.");
     }
@@ -207,10 +197,7 @@ pub async fn delete_expense(
         laravel::abort!(404);
     }
 
-    Expense::query()
-        .filter(Expense::id.eq(expense.id))
-        .delete()
-        .await?;
+    Expense::query().filter(Expense::id.eq(expense.id)).delete().await?;
 
     crate::actions::audit::record(
         &user.branch_id,

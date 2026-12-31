@@ -43,11 +43,10 @@ pub async fn show(Query(access): Query<DiagAccess>) -> laravel::Result<Json<serd
             )
             .select()
             .await
+                && let Some(row) = rows.first()
             {
-                if let Some(row) = rows.first() {
-                    sessions_table = row.try_get::<bool>("sessions").unwrap_or(false);
-                    orders_table = row.try_get::<bool>("orders").unwrap_or(false);
-                }
+                sessions_table = row.try_get::<bool>("sessions").unwrap_or(false);
+                orders_table = row.try_get::<bool>("orders").unwrap_or(false);
             }
         }
         Err(failure) => {

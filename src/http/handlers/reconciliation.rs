@@ -6,9 +6,7 @@ use laravel::validation::invalid;
 use sha2::{Digest, Sha256};
 
 use crate::actions::reconciliation::parse_reconciliation_csv;
-use crate::models::{
-    Payment, ReconciliationImport, ReconciliationRow, ReconciliationStatus, User,
-};
+use crate::models::{Payment, ReconciliationImport, ReconciliationRow, ReconciliationStatus, User};
 
 #[laravel::input]
 #[validate(authenticated)]
@@ -230,7 +228,10 @@ pub async fn ignore_row(
         return Ok(redirect!(index));
     }
 
-    update!(row { status: ReconciliationStatus::Ignored }).await?;
+    update!(row {
+        status: ReconciliationStatus::Ignored
+    })
+    .await?;
 
     crate::actions::audit::record(
         &user.branch_id,

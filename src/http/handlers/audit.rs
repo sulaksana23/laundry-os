@@ -30,8 +30,5 @@ pub async fn index(
         .await?
         .appends(&filters);
 
-    Ok(inertia::render(
-        "Audit/Index",
-        props! { events, filters },
-    ))
+    Ok(inertia::render("Audit/Index", props! { events, filters }))
 }

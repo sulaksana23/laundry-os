@@ -62,10 +62,7 @@ pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<
         .get()
         .await?;
 
-    Ok(inertia::render(
-        "Inventory/Index",
-        props! { items, movements },
-    ))
+    Ok(inertia::render("Inventory/Index", props! { items, movements }))
 }
 
 pub async fn store(

@@ -12,9 +12,8 @@ use crate::actions::time::Clock;
 use crate::actions::{audit, branches, order_lines, order_number, tracking_qr};
 
 use crate::models::{
-    Branch, Customer, NotificationKind, Order, OrderExtra, OrderNotification, OrderRefund,
-    OrderStatus, OrderStatusHistory, OrderUnit, Payment, PaymentMethod, Service, User, UserRole,
-    can_transition,
+    Branch, Customer, NotificationKind, Order, OrderExtra, OrderNotification, OrderRefund, OrderStatus,
+    OrderStatusHistory, OrderUnit, Payment, PaymentMethod, Service, User, UserRole, can_transition,
 };
 
 #[laravel::query]
@@ -120,10 +119,7 @@ pub struct CancelOrder {
 /// Nama dan nomor pelanggan dari sekumpulan pesanan, dikunci dengan id pelanggannya.
 pub async fn customers_of(orders: impl IntoIterator<Item = &Order>) -> laravel::Result<Value> {
     let ids: Vec<_> = orders.into_iter().map(|order| order.customer_id).collect();
-    let customers = Customer::query()
-        .filter(Customer::id.is_in(ids))
-        .get()
-        .await?;
+    let customers = Customer::query().filter(Customer::id.is_in(ids)).get().await?;
 
     Ok(customers
         .into_iter()
@@ -138,16 +134,10 @@ pub async fn customers_of(orders: impl IntoIterator<Item = &Order>) -> laravel::
 }
 
 /// Id pelanggan cabang yang nama atau nomornya cocok dengan kata kunci.
-async fn matching_customers(
-    branch_id: &str,
-    term: &str,
-) -> laravel::Result<Vec<laravel::str::Uuid>> {
+async fn matching_customers(branch_id: &str, term: &str) -> laravel::Result<Vec<laravel::str::Uuid>> {
     Ok(Customer::query()
         .filter(Customer::branch_id.eq(branch_id.to_owned()))
-        .filter(db::any([
-            Customer::name.contains(term),
-            Customer::phone.contains(term),
-        ]))
+        .filter(db::any([Customer::name.contains(term), Customer::phone.contains(term)]))
         .limit(200)
         .get()
         .await?
@@ -181,10 +171,7 @@ pub async fn create(Authenticated(user): Authenticated<User>) -> laravel::Result
         .get()
         .await?;
 
-    Ok(inertia::render(
-        "Orders/New",
-        props! { customers, services, today },
-    ))
+    Ok(inertia::render("Orders/New", props! { customers, services, today }))
 }
 
 pub async fn index(
@@ -192,12 +179,7 @@ pub async fn index(
     Query(filters): Query<OrderFilters>,
 ) -> laravel::Result<Page> {
     let today = Clock::of(&user.branch_id).await?.today();
-    let search = match filters
-        .search
-        .as_deref()
-        .map(str::trim)
-        .filter(|term| !term.is_empty())
-    {
+    let search = match filters.search.as_deref().map(str::trim).filter(|term| !term.is_empty()) {
         Some(term) => Some(db::any([
             Order::id.contains(term),
             Order::customer_id.is_in(matching_customers(&user.branch_id, term).await?),
@@ -272,18 +254,11 @@ pub async fn board(Authenticated(user): Authenticated<User>) -> laravel::Result<
     let extras = order_lines::extras_of(&orders).await?;
     let today = Clock::of(&user.branch_id).await?.today().to_string();
 
-    Ok(inertia::render(
-        "Orders/Board",
-        props! { orders, names, extras, today },
-    ))
+    Ok(inertia::render("Orders/Board", props! { orders, names, extras, today }))
 }
 
 /// Nota 80 mm untuk dicetak dari browser.
-pub async fn print(
-    Authenticated(user): Authenticated<User>,
-    order: Order,
-    request: Request,
-) -> laravel::Result<Page> {
+pub async fn print(Authenticated(user): Authenticated<User>, order: Order, request: Request) -> laravel::Result<Page> {
     if order.branch_id != user.branch_id {
         laravel::abort!(404);
     }
@@ -396,9 +371,7 @@ pub async fn store(
     if quantity <= Decimal::from(0) {
         invalid!(quantity => "Jumlah harus lebih dari 0.");
     }
-    if service.unit != crate::models::ServiceUnit::Kg
-        && quantity.to_f64().unwrap_or(0.0).fract() != 0.0
-    {
+    if service.unit != crate::models::ServiceUnit::Kg && quantity.to_f64().unwrap_or(0.0).fract() != 0.0 {
         invalid!(quantity => "Jumlah pcs atau pasang harus bilangan bulat.");
     }
 
@@ -414,8 +387,7 @@ pub async fn store(
     }
     let mut extras = Vec::new();
     for line in &input.extras {
-        let (service, amount) =
-            order_lines::checked(&user.branch_id, &line.service_id, &line.quantity).await?;
+        let (service, amount) = order_lines::checked(&user.branch_id, &line.service_id, &line.quantity).await?;
         extras.push((service, line.quantity.clone(), amount));
     }
     let extras_total: i64 = extras.iter().map(|(_, _, amount)| amount).sum();
@@ -522,18 +494,8 @@ async fn customer_for(user: &User, input: &StoreOrder) -> laravel::Result<larave
         return Ok(customer.id);
     }
 
-    let name = input
-        .customer_name
-        .as_deref()
-        .unwrap_or_default()
-        .trim()
-        .to_owned();
-    let phone = input
-        .customer_phone
-        .as_deref()
-        .unwrap_or_default()
-        .trim()
-        .to_owned();
+    let name = input.customer_name.as_deref().unwrap_or_default().trim().to_owned();
+    let phone = input.customer_phone.as_deref().unwrap_or_default().trim().to_owned();
 
     if name.chars().count() < 2 {
         invalid!(customer_name => "Pilih pelanggan atau isi nama pelanggan baru.");
@@ -542,11 +504,7 @@ async fn customer_for(user: &User, input: &StoreOrder) -> laravel::Result<larave
         invalid!(customer_phone => "Isi nomor telepon pelanggan, minimal 8 angka.");
     }
 
-    if let Some(customer) = branch()
-        .filter(Customer::phone.eq(phone.clone()))
-        .first()
-        .await?
-    {
+    if let Some(customer) = branch().filter(Customer::phone.eq(phone.clone())).first().await? {
         if customer.name.to_lowercase() != name.to_lowercase() {
             invalid!(customer_phone => format!("Nomor ini sudah terdaftar atas nama {}.", customer.name));
         }
@@ -573,10 +531,7 @@ pub async fn update(
         laravel::abort!(404);
     }
     if order.status.is_terminal() {
-        inertia::flash(
-            "error",
-            "Pesanan yang sudah selesai atau dibatalkan tidak bisa diubah.",
-        )?;
+        inertia::flash("error", "Pesanan yang sudah selesai atau dibatalkan tidak bisa diubah.")?;
         return Ok(redirect!(show, order));
     }
 
@@ -618,8 +573,7 @@ pub async fn update(
         invalid!(discount_amount => "Total baru lebih kecil dari uang yang sudah dibayar.");
     }
 
-    let before =
-        json!({ "amount": order.amount, "quantity": order.quantity, "due_at": order.due_at });
+    let before = json!({ "amount": order.amount, "quantity": order.quantity, "due_at": order.due_at });
     let weight_kg = if order.unit == OrderUnit::Kg {
         input.quantity.clone()
     } else {
@@ -679,18 +633,10 @@ pub async fn add_extra(
         invalid!(extras => format!("Maksimal {MAX_EXTRAS} layanan tambahan per pesanan."));
     }
 
-    let (service, amount) =
-        order_lines::checked(&user.branch_id, &input.service_id, &input.quantity).await?;
+    let (service, amount) = order_lines::checked(&user.branch_id, &input.service_id, &input.quantity).await?;
     let total = order.amount + amount;
     db::transaction(async |_| {
-        order_lines::add(
-            &user.branch_id,
-            &order.id,
-            &service,
-            input.quantity.clone(),
-            amount,
-        )
-        .await?;
+        order_lines::add(&user.branch_id, &order.id, &service, input.quantity.clone(), amount).await?;
         update!(order { amount: total }).await?;
         Ok(())
     })
@@ -720,26 +666,17 @@ pub async fn remove_extra(
         laravel::abort!(404);
     }
     if order.status != OrderStatus::Received {
-        inertia::flash(
-            "error",
-            "Layanan hanya bisa dihapus sebelum cucian diproses.",
-        )?;
+        inertia::flash("error", "Layanan hanya bisa dihapus sebelum cucian diproses.")?;
         return Ok(redirect!(show, order));
     }
     let total = order.amount - extra.amount;
     if total < order.paid_amount {
-        inertia::flash(
-            "error",
-            "Total baru akan lebih kecil dari uang yang sudah dibayar.",
-        )?;
+        inertia::flash("error", "Total baru akan lebih kecil dari uang yang sudah dibayar.")?;
         return Ok(redirect!(show, order));
     }
 
     db::transaction(async |_| {
-        OrderExtra::query()
-            .filter(OrderExtra::id.eq(extra.id))
-            .delete()
-            .await?;
+        OrderExtra::query().filter(OrderExtra::id.eq(extra.id)).delete().await?;
         update!(order { amount: total }).await?;
         Ok(())
     })
@@ -821,10 +758,7 @@ pub async fn pickup(Authenticated(user): Authenticated<User>) -> laravel::Result
     ))
 }
 
-pub async fn advance(
-    Authenticated(user): Authenticated<User>,
-    mut order: Order,
-) -> laravel::Result<Redirect> {
+pub async fn advance(Authenticated(user): Authenticated<User>, mut order: Order) -> laravel::Result<Redirect> {
     if order.branch_id != user.branch_id {
         laravel::abort!(404);
     }
@@ -841,18 +775,14 @@ pub async fn advance(
 
     let lines = order_lines::lines(&order).await?;
     if !crate::actions::inventory::can_consume(&user.branch_id, &lines, next).await? {
-        inertia::flash(
-            "error",
-            "Stok bahan tidak cukup untuk tahap ini. Status tidak diubah.",
-        )?;
+        inertia::flash("error", "Stok bahan tidak cukup untuk tahap ini. Status tidak diubah.")?;
         return Ok(redirect!(show, order));
     }
 
     let previous = order.status;
     update!(order { status: next }).await?;
 
-    crate::actions::inventory::consume_for_status(&user.branch_id, &user.id, &order, &lines, next)
-        .await?;
+    crate::actions::inventory::consume_for_status(&user.branch_id, &user.id, &order, &lines, next).await?;
 
     create!(OrderStatusHistory {
         id: laravel::str::uuid(),
@@ -1052,7 +982,5 @@ pub async fn search(
         }
     };
 
-    Ok(Json(
-        serde_json::json!({ "orders": orders, "customers": customers }),
-    ))
+    Ok(Json(serde_json::json!({ "orders": orders, "customers": customers })))
 }

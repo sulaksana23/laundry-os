@@ -4,8 +4,7 @@ use laravel::model::create;
 use laravel::prelude::*;
 
 use crate::models::{
-    Branch, Customer, Order, OrderRefund, OrderStatus, OrderStatusHistory, OrderTransfer, Payment,
-    Service, User,
+    Branch, Customer, Order, OrderRefund, OrderStatus, OrderStatusHistory, OrderTransfer, Payment, Service, User,
 };
 
 #[laravel::input]
@@ -21,11 +20,7 @@ pub struct TransferOrder {
 fn transferable(status: OrderStatus) -> bool {
     matches!(
         status,
-        OrderStatus::Received
-            | OrderStatus::Washing
-            | OrderStatus::Drying
-            | OrderStatus::Ironing
-            | OrderStatus::Ready
+        OrderStatus::Received | OrderStatus::Washing | OrderStatus::Drying | OrderStatus::Ironing | OrderStatus::Ready
     )
 }
 
@@ -43,12 +38,7 @@ pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<
 
     let ids: Vec<String> = transfers
         .iter()
-        .flat_map(|transfer| {
-            [
-                transfer.from_branch_id.clone(),
-                transfer.to_branch_id.clone(),
-            ]
-        })
+        .flat_map(|transfer| [transfer.from_branch_id.clone(), transfer.to_branch_id.clone()])
         .chain([user.branch_id.clone()])
         .collect();
     let branches: Vec<serde_json::Value> = Branch::query()
@@ -262,10 +252,7 @@ pub async fn store(
     )
     .await?;
 
-    inertia::flash(
-        "toast",
-        format!("Pesanan dipindahkan ke {}.", destination.name),
-    )?;
+    inertia::flash("toast", format!("Pesanan dipindahkan ke {}.", destination.name))?;
 
     Ok(redirect!(index))
 }

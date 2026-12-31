@@ -51,10 +51,7 @@ async fn allowed(ip: &str) -> laravel::Result<bool> {
 
 async fn result(searched: String) -> laravel::Result<Page> {
     let searched: String = searched.trim().chars().take(80).collect();
-    let order = Order::query()
-        .filter(Order::id.eq(searched.clone()))
-        .first()
-        .await?;
+    let order = Order::query().filter(Order::id.eq(searched.clone())).first().await?;
     let order = match order {
         Some(order) => Some(public_view(&order).await?),
         None => None,

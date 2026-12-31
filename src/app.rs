@@ -13,10 +13,7 @@ pub fn configure() -> ApplicationBuilder {
             auth.session::<model::Users<User>>();
         })
         .with_routing(|routing, _| {
-            routing
-                .web(routes::web::routes)
-                .api(routes::api::routes)
-                .health("/up");
+            routing.web(routes::web::routes).api(routes::api::routes).health("/up");
         })
         .with_middleware(|middleware, _| {
             // Host yang dipercaya: host dari APP_URL plus domain Vercel
@@ -44,11 +41,7 @@ fn trusted_hosts() -> Vec<String> {
     ];
 
     if let Ok(app_url) = std::env::var("APP_URL") {
-        let without_scheme = app_url
-            .split("://")
-            .nth(1)
-            .unwrap_or(&app_url)
-            .trim_end_matches('/');
+        let without_scheme = app_url.split("://").nth(1).unwrap_or(&app_url).trim_end_matches('/');
 
         if let Some(host) = without_scheme.split('/').next() {
             let host = host.split(':').next().unwrap_or(host);
